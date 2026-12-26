@@ -17,7 +17,7 @@ spec.loader.exec_module(audit)
 files, version = audit.audit()
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--release-tag', default=f'v{version}')
-parser.add_argument('--require-binaries', action='store_true', help='Require the audited application and Helper images')
+parser.add_argument('--require-binaries', action='store_true', help='Require the audited HeyBuds image')
 args = parser.parse_args()
 tag = args.release_tag
 if tag != f'v{version}':
@@ -26,11 +26,12 @@ if tag != f'v{version}':
                       (ROOT / 'scripts/build.sh').read_text()).group(1)
     if tag != prefix + build:
         parser.error('release tag must match the source version and build')
-images = [ROOT / f'dist/{name}-arm64.dmg' for name in ('HeyBuds', 'HeySoundHelper')]
-if args.require_binaries or any(image.exists() for image in images):
-    if not all(image.is_file() for image in images):
-        parser.error('Both DMGs must be present when packaging binaries')
+image = ROOT / 'dist/HeyBuds-arm64.dmg'
+if args.require_binaries or image.exists():
+    if not image.is_file():
+        parser.error('The HeyBuds DMG is required when packaging binaries')
     subprocess.run([sys.executable, str(ROOT / 'scripts/audit-app.py')], check=True)
+    images = [image]
 else:
     images = []
 output = ROOT / 'releases'

@@ -110,7 +110,7 @@ struct ConnectionTipView:View {
             if device?.systemAudioOnly == true || disconnected {
                 VStack(alignment:.leading,spacing:14) {
                     Button(action:onOpen) { header.contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityLabel(name + ", " + statusText)
+                        .buttonStyle(PanelRowStyle(cornerRadius: 10)).accessibilityLabel(name + ", " + statusText)
                         .accessibilityHint(L("打开控制面板","Open control panel"))
                     if !disconnected, connected, let device {
                         OutputVolumeView(route:app.candidates.first(where:{$0.id == device.id})?.audioRoute,service:app.volume)
@@ -130,7 +130,7 @@ struct ConnectionTipView:View {
                     }.padding(.horizontal,16).padding(.vertical,14)
                         .frame(width:Self.contentSize.width,height:Self.contentSize.height,alignment:.top)
                         .contentShape(RoundedRectangle(cornerRadius:24))
-                }.buttonStyle(.plain)
+                }.buttonStyle(PanelRowStyle(cornerRadius: 24))
                     .accessibilityLabel(name + L("，",", ") + statusText)
                     .accessibilityValue(showsBattery ? batteries.accessibilityValue : L("无电量信息","Battery unavailable"))
                     .accessibilityHint(L("打开控制面板","Open control panel"))
@@ -139,7 +139,7 @@ struct ConnectionTipView:View {
                 Image(systemName:"xmark").font(.system(size:10,weight:.medium)).foregroundStyle(.secondary)
                     .frame(width:22,height:22).background(.quaternary.opacity(0.55),in:Circle())
                     .frame(width:28,height:28).contentShape(Circle())
-            }.buttonStyle(.plain).padding(.top,18).padding(.trailing,12)
+            }.buttonStyle(PanelRowStyle(cornerRadius: 14, kind: .compact)).padding(.top,18).padding(.trailing,12)
                 .help(L("关闭连接提示","Dismiss connection pop-up"))
                 .accessibilityLabel(L("关闭连接提示","Dismiss connection pop-up"))
         }

@@ -21,7 +21,6 @@ let package = Package(
     name: "HeyBuds",
     platforms: [.macOS("26.0")],
     products: [.executable(name: "HeyBuds", targets: ["HeyBuds"]),
-               .executable(name: "HeyBudsHelper", targets: ["HeyBudsHelper"]),
                .executable(name: "heybuds-probe", targets: ["HeyBudsProbe"])],
     dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0")],
     targets: [
@@ -29,7 +28,6 @@ let package = Package(
         .target(name: "HeyBudsBluetooth", dependencies: ["HeyBudsProtocol"],
                 linkerSettings: [.linkedFramework("IOBluetooth"), .linkedFramework("CoreBluetooth")]),
         .target(name: "HeyBudsKit", dependencies: ["HeyBudsProtocol", "HeyBudsBluetooth"]),
-        .executableTarget(name: "HeyBudsHelper", dependencies: ["HeyBudsKit", "HeyBudsProtocol", "HeyBudsBluetooth"]),
         .executableTarget(name: "HeyBuds", dependencies: ["HeyBudsKit", "HeyBudsProtocol", "HeyBudsBluetooth", .product(name: "Sparkle", package: "Sparkle")],
                           resources: [.process("Resources")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),

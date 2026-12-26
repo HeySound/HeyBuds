@@ -5,6 +5,7 @@ import json
 import re
 import importlib.util
 from source_package import ROOT, public_files
+from release_images import HELPER_PAGE, build_info
 
 
 # Keep the full catalog and provenance in sync, including small additions.
@@ -50,23 +51,22 @@ def audit():
                 if not (path.parent / target).exists():
                     errors.append(f'Broken relative link in {rel}: {target}')
     package = (ROOT / 'Package.swift').read_text()
-    for module in ('HeyBuds', 'HeyBudsProtocol', 'HeyBudsBluetooth', 'HeyBudsKit', 'HeyBudsHelper', 'HeyBudsProbe'):
+    for module in ('HeyBuds', 'HeyBudsProtocol', 'HeyBudsBluetooth', 'HeyBudsKit', 'HeyBudsProbe'):
         if not (ROOT / 'Sources' / module).is_dir() or f'name: "{module}"' not in package:
             errors.append(f'Incorrect package module: {module}')
     build = (ROOT / 'scripts/build.sh').read_text()
     for old in ('EncoBar', 'EncoProtocol', 'EncoBluetooth', 'enco-probe', 'local.encobar.app'):
         if old in package or old in build:
             errors.append(f'Legacy branding remains in build metadata: {old}')
-    version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()).group(1)
-    if f'<key>CFBundleShortVersionString</key><string>{version}</string>' not in build:
-        errors.append('Version mismatch in build.sh')
-    if f'releases/download/v{version}/HeySoundHelper-arm64.dmg' not in (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text():
-        errors.append('Helper download URL must match this release')
     identity = (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()
-    for key, plist in [('helperVersion', 'CFBundleShortVersionString'), ('helperBuild', 'CFBundleVersion')]:
-        value = re.search(r'static let ' + key + r'="([0-9.]+)"', identity).group(1)
-        if f"{plist}='{value}'" not in build:
-            errors.append('Helper metadata mismatch for ' + key)
+    version = re.search(r'static let version="([^"]+)"', identity).group(1)
+    info = build_info(ROOT)
+    if version != info['CFBundleShortVersionString'] or int(info['CFBundleVersion']) <= 2000:
+        errors.append('Version or build mismatch in build.sh')
+    if not re.search(r'static let helperURL\s*=\s*URL\(string:\s*"' + re.escape(HELPER_PAGE) + r'"\)!', identity):
+        errors.append('Use the independent HeySound Helper release page')
+    if 'HeyBudsHelper' in package or any(name in build for name in ('HeyBudsHelper', 'HeySoundHelper')):
+        errors.append('HeyBuds must ship independently of the Helper target')
     resource_dir = ROOT / 'Sources/HeyBudsProtocol/Resources'
     rows = []
     for name, count in CATALOGS.items():

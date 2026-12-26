@@ -7,7 +7,8 @@ import re
 import subprocess
 import sys
 from urllib.parse import quote
-from release_images import CLASSIC, BUDS_IMAGES, verify_notes
+from release_images import (BUDS_IMAGES, CLASSIC, MODERN, RELEASES, build_info, bundled_helper,
+                            verify_modern_notes, verify_notes)
 
 
 def asset_bytes(endpoint, asset, image):
@@ -38,13 +39,20 @@ def main(tag, snapshot, dist):
     release = json.loads(subprocess.check_output(['gh', 'api', endpoint + '/tags/' + quote(tag, safe='')]))
     if release['tag_name'] != tag or release['draft'] or release['prerelease']:
         raise ValueError('Unexpected release')
-    names = ['HeyBuds-arm64.dmg']
+    info = build_info(snapshot)
+    names = [MODERN]
     if tag == 'v2.0':
         verify_notes(release['body'])
         if sorted(item['name'] for item in release['assets']) != sorted(BUDS_IMAGES):
             raise ValueError('Release assets differ from the v2.0 product set')
         names = [CLASSIC] if classic else BUDS_IMAGES
-    elif (snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file():
+    elif int(info['CFBundleVersion']) > 2000:
+        verify_modern_notes(release['body'], tag, info)
+        if [item['name'] for item in release['assets']] != names:
+            raise ValueError('A standalone HeyBuds release must contain only its own disk image')
+        if release['assets'][0]['browser_download_url'] != f'{RELEASES}/download/{tag}/{MODERN}':
+            raise ValueError('Download URL differs from the setup profile')
+    elif bundled_helper(info):
         independent = 'static let helperVersion=' in (snapshot / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()
         names.append('HeySoundHelper-arm64.dmg' if independent else 'HeyBudsHelper-arm64.dmg')
         if sorted(item['name'] for item in release['assets']) != sorted(names):

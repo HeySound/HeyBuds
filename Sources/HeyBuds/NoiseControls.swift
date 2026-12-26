@@ -25,6 +25,8 @@ struct NoiseControls: View {
     let select: (NoiseMode) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+
     var body: some View {
         GlassEffectContainer(spacing:8) {
             HStack(spacing:0) {
@@ -51,6 +53,14 @@ struct NoiseControls: View {
                     .frame(width:54,height:54)
                     .modifier(ListeningSurface(selected:selected,shape:Circle()))
                     .overlay {
+                        if selected && withoutColor {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 14, weight: .bold)).symbolRenderingMode(.palette)
+                                .foregroundStyle(Color.white, Color.accentColor)
+                                .background(Color.accentColor, in: Circle())
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                                .accessibilityHidden(true).allowsHitTesting(false)
+                        }
                         if waiting {
                             Circle().strokeBorder(Color.accentColor,lineWidth:1.5).padding(-3)
                         }
@@ -63,7 +73,7 @@ struct NoiseControls: View {
                     .opacity(showsMenu ? 0 : 1)
             }.frame(maxWidth:.infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(!enabled)
+        .buttonStyle(PanelRowStyle(kind: .listening)).disabled(!enabled)
         .help(group == .off ? L("关闭降噪与通透，音频保持正常播放。","Turns off noise cancellation and transparency. Audio continues playing.") : label)
         .accessibilityLabel(group == .off ? L("关闭降噪","Noise control off") : label)
         .accessibilityValue(waiting ? L("切换中","Switching") : "")

@@ -25,7 +25,7 @@ struct NoiseStrengthMenu:NSViewRepresentable {
         button.image=NSImage(systemSymbolName:"chevron.up.chevron.down",accessibilityDescription:nil)?
             .withSymbolConfiguration(.init(pointSize:9,weight:.semibold))
         button.imageScaling = .scaleProportionallyDown
-        button.focusRingType = .none
+        button.focusRingType = .default
         button.setContentHuggingPriority(.defaultLow,for:.horizontal)
         return button
     }
@@ -34,7 +34,7 @@ struct NoiseStrengthMenu:NSViewRepresentable {
         context.coordinator.selection=selection
         context.coordinator.onSelect=onSelect
         button.title=noiseLabel(selection ?? .smart)
-        button.isEnabled=enabled
+        button.isEnabled=enabled && context.environment.isEnabled
         button.toolTip=L("选择降噪强度","Choose ANC strength")
         button.setAccessibilityLabel(L("降噪强度","ANC strength"))
         button.setAccessibilityValue(button.title)
@@ -63,7 +63,7 @@ struct NoiseStrengthMenu:NSViewRepresentable {
             menu.popUp(positioning:nil,at:NSPoint(x:(button.bounds.width-menu.minimumWidth)/2,y:below),in:button)
         }
         @objc private func choose(_ item:NSMenuItem) {
-            guard options.indices.contains(item.tag) else { return }
+            guard options.indices.contains(item.tag), options[item.tag].mode != selection else { return }
             onSelect?(options[item.tag].mode)
         }
     }

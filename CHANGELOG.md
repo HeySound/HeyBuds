@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.1 — 2026-12-27
+
+- 设备和均衡器菜单会标出当前选项，空间音频也增加了整行高亮和勾选标记。
+- 统一了听音模式、设置和连接提示中按钮的按下反馈。拖出按钮后松开即可取消，切换耳机时会清除上一台设备的提示。
+- 「为我的设备适配」现在会打开 HeySound Helper 的独立下载页。
+
+- Device and EQ menus now show the current choice. Spatial audio highlights the selected row and adds a checkmark.
+- Listening modes, settings and connection alerts now give consistent feedback when pressed. Drag outside a button to cancel. Switching headphones clears notices from the previous device.
+- **Set up my device** now opens the separate HeySound Helper download page.
+
 ## 2.0 — 2026-12-27
 
 - **HeyBuds** 新增默认关闭的健康功能，可查看近七天的听音时长和平均音量。部分耳机可试用颈椎健康功能。修复切换显示器后面板可能打不开的问题。

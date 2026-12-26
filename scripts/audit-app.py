@@ -11,7 +11,7 @@ import re
 import subprocess
 import os
 from disk_image import mounted
-from release_images import release_owner
+from release_images import build_info, bundled_helper, release_owner
 from source_package import ROOT
 
 def entries(directory):
@@ -56,6 +56,8 @@ def check_app(helper, app, expected_info, root, local):
     assert info['CFBundleIconFile'] == 'HeyBuds.icns'
     icon = (resources / 'HeyBuds.icns').read_bytes()
     assert icon[:4] == b'icns' and int.from_bytes(icon[4:8], 'big') == len(icon) > 8
+    if not local and int(expected_info['CFBundleVersion']) > 2000:
+        assert 'CFBundleIconName' in info, 'Missing layered application icon'
     if 'CFBundleIconName' in info:
         assert info['CFBundleIconName'] == 'HeyBuds'
         allowed.add('Contents/Resources/Assets.car')
@@ -131,7 +133,8 @@ def check_app(helper, app, expected_info, root, local):
     minimum = re.escape(info['LSMinimumSystemVersion'])
     assert re.search(r'^\s*minos ' + minimum + r'\s*$', build_metadata, re.MULTILINE), 'Executable deployment target differs from Info.plist'
     linked_sdk = re.search(r'^\s*sdk ([\d.]+)\s*$', build_metadata, re.MULTILINE)
-    assert linked_sdk and tuple(map(int, linked_sdk.group(1).split('.'))) >= (26, 0), 'Linked SDK would opt new systems into legacy UI behavior'
+    required_sdk = 27 if int(expected_info['CFBundleVersion']) > 2000 else 26
+    assert linked_sdk and int(linked_sdk.group(1).split('.')[0]) >= required_sdk, 'Unexpected linked SDK'
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
     return files
 
@@ -169,26 +172,20 @@ def compact(data):
     return (json.dumps(json.loads(data), ensure_ascii=False, separators=(',', ':')) + '\n').encode()
 
 
-def manifest(script):
-    raw = script.split(b"<<'PLIST'\n", 1)[1].split(b'\nPLIST\n', 1)[0]
-    return plistlib.loads(raw)
-
-
 def install(stage, dist):
     # All moves are on one filesystem. Save previous images as well as apps,
     # and restore the original set if any rename fails.
     if stage.parent != dist or not stage.name.startswith('.HeyBuds-build.'):
         raise ValueError('Expected the build staging directory under dist')
-    names = ('HeyBuds.app', 'HeySound Helper.app', 'HeyBuds-arm64.dmg', 'HeySoundHelper-arm64.dmg')
-    previous = names + ('HeyBuds Helper.app', 'HeyBudsHelper-arm64.dmg')
+    names = ('HeyBuds.app', 'HeyBuds-arm64.dmg')
     backups = dist / 'backups'
     backups.mkdir(exist_ok=True)
     saved = []
     installed = []
     try:
-        if any((dist / name).exists() for name in previous):
+        if any((dist / name).exists() for name in names):
             backup = Path(tempfile.mkdtemp(dir=backups, prefix='previous-'))
-            for name in previous:
+            for name in names:
                 if (dist / name).exists():
                     (dist / name).rename(backup / name)
                     saved.append(name)
@@ -201,14 +198,16 @@ def install(stage, dist):
         for name in reversed(saved):
             (backup / name).rename(dist / name)
         raise
-    print('Built both applications and disk images in', dist)
+    print('Built HeyBuds and its disk image in', dist)
 
 
 def verify_artifacts(dist, info, root):
     releases = dist.parent / 'releases'
-    helper_image = 'HeySoundHelper-arm64.dmg' if helper_release(root) else 'HeyBudsHelper-arm64.dmg'
-    expected = [dist / 'HeyBuds-arm64.dmg', dist / helper_image,
+    expected = [dist / 'HeyBuds-arm64.dmg',
                 releases / 'source-manifest.json', releases / f"HeyBuds-v{info['CFBundleShortVersionString']}-source.zip"]
+    if bundled_helper(info):
+        expected.append(dist / ('HeySoundHelper-arm64.dmg' if helper_release(root) else 'HeyBudsHelper-arm64.dmg'))
+    assert set(dist.glob('*.dmg')) == {p for p in expected if p.suffix == '.dmg'}, 'Unexpected build images'
     lines = (releases / 'SHA256SUMS').read_text().splitlines()
     assert sorted(lines) == sorted(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name
                                    for path in expected), 'Downloaded artifact checksums differ from the build'
@@ -249,9 +248,10 @@ def main():
     args = parser.parse_args()
     if args.images:
         assert args.snapshot and not args.install_stage
-        info = manifest((args.snapshot / 'scripts/build.sh').read_bytes())
-        split = (args.snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file()
-        assert split == ('HeyBudsSetupVersion' in info)
+        info = build_info(args.snapshot)
+        if bundled_helper(info):
+            assert (args.snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file()
+        assert ('HeyBudsSetupVersion' in info) == (int(info['CFBundleVersion']) >= 1400)
         if args.tag:
             version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
             if args.tag == 'classic-v1.0':
@@ -273,17 +273,16 @@ def main():
         else:
             verify_artifacts(args.images, info, args.snapshot)
         icons = audit(False, args.images, info, args.snapshot, local=False)
-        if split:
+        if bundled_helper(info):
             helper_icons = audit(True, args.images, info, args.snapshot, local=False)
             assert icons == helper_icons, 'App and Helper icons differ'
         return
     dist = ROOT / 'dist'
     source = args.install_stage.resolve() if args.install_stage else dist
-    info = manifest((ROOT / 'scripts/build.sh').read_bytes())
+    info = build_info(ROOT)
     assert info['LSMinimumSystemVersion'] == '26.0' and info['HeyBudsSetupVersion'] == 1
-    icons = audit(False, source, info)
-    helper_icons = audit(True, source, info)
-    assert icons == helper_icons, 'App and Helper icons differ'
+    assert int(info['CFBundleVersion']) > 2000
+    audit(False, source, info)
     if args.install_stage:
         install(source, dist)
 

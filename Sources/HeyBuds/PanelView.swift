@@ -93,10 +93,10 @@ struct PanelView: View {
                 .frame(width:36,height:40)
             DeviceMenu(title:app.candidate == nil ? L("未连接","Not connected") : app.title) {
                 ForEach(app.candidates) { candidate in
-                    Button { app.select(candidate.id) } label: {
-                        if app.selectedID == candidate.id { Label(candidate.name,systemImage:"checkmark") }
-                        else { Text(candidate.name) }
-                    }
+                    Toggle(candidate.name, isOn: Binding(
+                        get: { app.selectedID == candidate.id },
+                        set: { if $0 { app.select(candidate.id) } }
+                    )).disabled(!app.canChooseDevice)
                 }
                 if !app.candidates.isEmpty { Divider() }
                 Button(L("重新查找设备","Refresh devices")) { Task { await app.rescan() } }
@@ -355,13 +355,14 @@ struct PanelView: View {
         return L("预设 ","Preset ")+String(id)
     }
     private func eqChoice(_ id:UInt8,name:String) -> some View {
-        Button {
-            guard app.state.eq != id || (app.model?.gameBlocksEQ == true && (app.state.gameSound ?? 0) > 0) else { return }
-            app.perform { try await $0.setEQ(id) }
-        } label: {
-            if app.state.eq == id { Label(name,systemImage:"checkmark") }
-            else { Text(name) }
-        }
+        Toggle(name, isOn: Binding(
+            get: { app.state.eq == id },
+            set: { requested in
+                // Selecting the current preset can also leave a conflicting game mode.
+                guard requested || (app.model?.gameBlocksEQ == true && (app.state.gameSound ?? 0) > 0) else { return }
+                app.perform { try await $0.setEQ(id) }
+            }
+        ))
     }
     private var spatialControls:some View {
         VStack(alignment:.leading,spacing:9) {
@@ -378,9 +379,14 @@ struct PanelView: View {
                             Text(mode == 0 ? L("音乐","Music") : mode == 1 ? L("游戏","Game") : L("空间音效","Spatial sound"))
                         } else { Text(spatialLabel(mode)) }
                         Spacer()
-                        if app.state.spatial == mode { Image(systemName:"checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
-                    }.padding(.vertical,4).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(!app.canWrite(Command.setSpatial,reading:Command.spatial))
+                        if app.state.spatial == mode {
+                            Image(systemName:"checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                                .accessibilityHidden(true)
+                        }
+                    }.padding(.horizontal, 6).frame(minHeight: 29).contentShape(Rectangle())
+                }.buttonStyle(PanelRowStyle(cornerRadius: 8, selected: app.state.spatial == mode))
+                    .accessibilityAddTraits(app.state.spatial == mode ? .isSelected : [])
+                    .disabled(!app.canWrite(Command.setSpatial,reading:Command.spatial))
             }
         }.padding(.vertical,6)
     }
@@ -683,7 +689,7 @@ struct PanelView: View {
                         app.error=L("无法打开下载页，请在 GitHub Releases 中下载 HeySound Helper。","Open GitHub Releases to download HeySound Helper.")
                     }
                 }
-                .help(L("从 GitHub 下载 HeySound Helper","Download HeySound Helper from GitHub"))
+                .help(L("在独立发布页选择与当前版本兼容的 HeySound Helper。","Get a compatible HeySound Helper from its own release page."))
                 Divider()
                 settingPicker(L("设备型号","Device model"),helpText:app.modelOverrideAllowed == false ? L("此品牌按型号自动识别协议，不能手动切换型号。","This brand selects its protocol automatically by model; manual overrides are unavailable.") : L("仅在自动识别错误时手动指定。功能仍需耳机响应确认。","Override only if automatic identification is incorrect. Features still require device responses."),isDisabled:app.modelOverrideAllowed != true || app.operationBusy,
                     selection:Binding(get:{app.overrideID ?? "auto"},set:{app.overrideID=$0 == "auto" ? nil : $0}),
@@ -773,7 +779,7 @@ struct PanelView: View {
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .animation(reduceMotion ? nil : .easeOut(duration:0.15),value:footerHintText)
             }
-            .buttonStyle(.plain).foregroundStyle(.secondary).padding(.top,3)
+            .buttonStyle(PanelRowStyle(cornerRadius: 7, kind: .compact)).foregroundStyle(.secondary).padding(.top,3)
     }
     private var offlineNote:some View { Text(L("控制通道未连接。","Control channel is disconnected.")).foregroundStyle(.secondary) }
     private func navRow(_ title:String,symbol:String,target:PanelNavigation.Page) -> some View {
@@ -842,8 +848,8 @@ struct SettingsLabel:View {
             Text(title).font(.system(size:13,weight:.regular)).fixedSize(horizontal:false,vertical:true)
             if let helpText {
                 Button { showingHelp.toggle() } label: {
-                    Image(systemName:"info.circle").font(.system(size:11)).foregroundStyle(.secondary).frame(width:18,height:22)
-                }.buttonStyle(.plain).help(helpText)
+                    Image(systemName:"info.circle").font(.system(size:11)).foregroundStyle(.secondary).frame(width:22,height:24)
+                }.buttonStyle(PanelRowStyle(cornerRadius: 7, selected: showingHelp, kind: .compact)).help(helpText)
                     .accessibilityLabel(title+L("说明"," information"))
                     .accessibilityHint(L("显示此设置的说明。","Show information about this setting."))
                     .popover(isPresented:$showingHelp,arrowEdge:.top) { SettingsHelpText(title:title,text:helpText) }
@@ -884,8 +890,8 @@ struct UpdatesSection:View {
                         Text(L("请作者喝杯咖啡","Buy the developer a coffee"))
                         Spacer(minLength:0)
                         Image(systemName:"chevron.right").font(.system(size:11,weight:.medium)).foregroundStyle(.secondary)
-                    }.frame(minHeight:30).contentShape(Rectangle())
-                }.buttonStyle(.plain).card(verticalPadding:6)
+                    }.frame(minHeight:30).card(verticalPadding:6).contentShape(Rectangle())
+                }.buttonStyle(PanelRowStyle(selected: showingDonation))
                     .popover(isPresented:$showingDonation,arrowEdge:.bottom) { DonationView() }
             }
         }
@@ -906,6 +912,7 @@ struct SettingsFooter:View {
                 Text(AppIdentity.name).font(.system(size:13,weight:.semibold)).foregroundStyle(.primary)
                 Button { showingLicense=true } label: {
                     Text("GPL-3.0-or-later").font(.system(size:9)).foregroundStyle(.secondary)
+                        .frame(minHeight: 15).contentShape(Rectangle())
                 }.help(L("开源许可与第三方声明","License and third-party notices"))
                     .popover(isPresented:$showingLicense) { LicenseInfo() }
             }.fixedSize()
@@ -922,7 +929,7 @@ struct SettingsFooter:View {
             Button { NSApplication.shared.terminate(nil) } label: {
                 Text(L("退出","Quit")).font(.system(size:11)).frame(minWidth:28,minHeight:28)
             }
-        }.buttonStyle(.plain).foregroundStyle(.secondary).frame(height:32).padding(.top,3)
+        }.buttonStyle(PanelRowStyle(cornerRadius: 7, kind: .compact)).foregroundStyle(.secondary).frame(height:32).padding(.top,3)
     }
 }
 
@@ -963,8 +970,8 @@ struct DonationView:View {
                     Button { selection=option } label: {
                         Text(option.label).font(.system(size:12,weight:.medium)).monospacedDigit()
                             .fixedSize().frame(maxWidth:.infinity,minHeight:28).padding(.horizontal,5)
-                    }.buttonStyle(.plain)
-                        .background(selection == option ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.08),in:RoundedRectangle(cornerRadius:8))
+                    }.buttonStyle(PanelRowStyle(cornerRadius: 8, selected: selection == option, kind: .compact))
+                        .background(selection == option ? Color.clear : Color.secondary.opacity(0.08),in:RoundedRectangle(cornerRadius:8))
                         .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(selection == option ? Color.accentColor : .clear,lineWidth:1))
                         .accessibilityAddTraits(selection == option ? [.isSelected] : [])
                 }
@@ -994,22 +1001,6 @@ func gestureLabel(_ value:UInt8) -> String { [1:L("单击","Single press"),2:L("
 func actionLabel(_ value:UInt8,family:EarbudFamily?=nil) -> String {
     if family == .xiaomi,let label=[0x30:L("增大音量","Volume up"),0x31:L("减小音量","Volume down"),0x32:L("切换降噪模式","Cycle noise modes"),0x33:L("截图","Screenshot")][Int(value)] { return label }
     return [0:L("无","None"),1:L("播放／暂停","Play / pause"),3:L("语音助手","Voice assistant"),5:L("上一首","Previous track"),6:L("下一首","Next track"),7:L("音量","Volume"),10:L("切换歌曲","Skip track"),11:L("增大音量","Volume up"),12:L("减小音量","Volume down"),17:L("游戏模式","Game mode")][Int(value)] ?? L("操作 ","Action ")+String(value)
-}
-
-private struct PanelRowStyle: ButtonStyle {
-    var cornerRadius: CGFloat = 16
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ViewState private var hovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Color.primary.opacity(configuration.isPressed ? 0.1 : hovering ? 0.05 : 0),
-                        in:RoundedRectangle(cornerRadius:cornerRadius,style:.continuous))
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
-            .onHover { hovering = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration:0.12),value:hovering)
-            .animation(reduceMotion ? nil : .smooth(duration:0.14),value:configuration.isPressed)
-    }
 }
 
 private struct RefreshButton: View {

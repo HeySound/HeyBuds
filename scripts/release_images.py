@@ -14,10 +14,23 @@ MODERN = 'HeyBuds-arm64.dmg'
 CLASSIC = 'HeyBudsClassic-universal.dmg'
 HELPER = 'HeySoundHelper-arm64.dmg'
 SPEAKER = 'HeySpeaker-arm64.dmg'
+HELPER_PAGE = 'https://github.com/HeySound/HeySound-Helper/releases/latest'
+# The following set was published together at v2.0. Keep checking it when testing old clients.
 BUDS_IMAGES = (MODERN, CLASSIC, HELPER)
 IMAGES = (*BUDS_IMAGES, SPEAKER)
 BUDS_URL = RELEASES + '/download/v2.0/'
 SPEAKER_URL = 'https://github.com/HeySound/HeySpeaker/releases/download/v0.3/' + SPEAKER
+
+
+def build_info(root: Path):
+    script = (root / 'scripts/build.sh').read_bytes()
+    return plistlib.loads(script.split(b"<<'PLIST'\n", 1)[1].split(b'\nPLIST\n', 1)[0])
+
+
+def bundled_helper(info):
+    # 1.4 through 2.0 shipped a second application. The setup protocol remains
+    # supported by newer releases without implying a second installer.
+    return 1400 <= int(info['CFBundleVersion']) <= 2000
 
 
 def release_owner(build: int) -> str:
@@ -60,6 +73,9 @@ def inspect(path: Path) -> Product:
         if set(architectures.split()) != ({'arm64', 'x86_64'} if classic else {'arm64'}):
             raise ValueError(f'Wrong architecture in {path.name}')
         build = int(info['CFBundleVersion'])
+        if path.name == MODERN and build > 2000:
+            if info.get('CFBundleIconName') != 'HeyBuds' or not (contents / 'Resources/Assets.car').is_file():
+                raise ValueError('Distribution requires the layered application icon')
         if path.name in (MODERN, CLASSIC):
             if not (info['SUFeedURL'] == FEED and info['SURequireSignedFeed'] is True
                     and info['SUVerifyUpdateBeforeExtraction'] is True and info['SUPublicEDKey']):
@@ -90,6 +106,10 @@ def verify_notes(text: str, *, speaker=False):
     verify_links(text, speaker=speaker)
     product, config, image = ('heyspeaker', 'speaker-v1', SPEAKER) if speaker else ('heybuds', 'buds-v1', MODERN)
     expected = dict(product=product, version=SUITE[image][0], build=SUITE[image][1], config=config, asset=image)
+    verify_profile(text, expected)
+
+
+def verify_profile(text: str, expected):
     lines = [line for line in text.splitlines() if '<!-- heysound:' in line]
     if len(lines) != 1:
         raise ValueError('Missing or conflicting setup profile')
@@ -115,16 +135,44 @@ def verify_suite(directory: Path, names=IMAGES):
     return products
 
 
+def verify_modern_links(text: str, tag: str, *, readme=False):
+    links = re.findall(r'https://github\.com/[^/\\\s]+/[^/\\\s]+/releases/(?:download/|latest)[^\s)>"\x27]*', text)
+    modern = f'{RELEASES}/download/{tag}/{MODERN}'
+    classic = BUDS_URL + CLASSIC
+    for link in links:
+        if link in (modern, classic, HELPER_PAGE):
+            continue
+        if re.fullmatch(r'https://github\.com/HeySound/HeySpeaker/releases/(?:latest|download/v[\d.]+/HeySpeaker-arm64\.dmg)', link):
+            continue
+        raise ValueError(f'Unexpected download URL: {link}')
+    if modern not in links or HELPER_PAGE not in links or (readme and classic not in links):
+        raise ValueError('Check the HeyBuds, Classic and independent Helper links')
+
+
+def verify_modern_notes(text: str, tag: str, info):
+    version, build = info['CFBundleShortVersionString'], int(info['CFBundleVersion'])
+    if build <= 2000 or tag not in {f'v{version}', f'v{version}-build{build}'}:
+        raise ValueError('Expected a modern release tag matching the build')
+    verify_modern_links(text, tag)
+    verify_profile(text, dict(product='heybuds', version=version, build=build, config='buds-v1', asset=MODERN))
+
+
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Verify the four v2.0 images, download links and setup profiles.')
+    parser = argparse.ArgumentParser(description='Check a standalone HeyBuds image, download links and setup profile.')
     parser.add_argument('directory', type=Path)
     parser.add_argument('--notes', type=Path, required=True)
-    parser.add_argument('--speaker-notes', type=Path, required=True)
     parser.add_argument('--readme', type=Path, action='append', default=[])
+    parser.add_argument('--release-tag')
     args = parser.parse_args()
-    verify_notes(args.notes.read_text(encoding='utf-8'))
-    verify_notes(args.speaker_notes.read_text(encoding='utf-8'), speaker=True)
+    info = build_info(Path(__file__).resolve().parents[1])
+    tag = args.release_tag or 'v' + info['CFBundleShortVersionString']
+    verify_modern_notes(args.notes.read_text(encoding='utf-8'), tag, info)
     for path in args.readme:
-        verify_links(path.read_text(encoding='utf-8'))
-    for product in verify_suite(args.directory).values():
-        print(f'{product.name} {product.version}, build {product.build}, macOS {product.minimum}')
+        verify_modern_links(path.read_text(encoding='utf-8'), tag, readme=True)
+    if list(args.directory.glob('*.dmg')) != [args.directory / MODERN]:
+        raise ValueError('Stage only the modern HeyBuds image')
+    product = inspect(args.directory / MODERN)
+    if (product.version, str(product.build), product.key) != (
+            info['CFBundleShortVersionString'], info['CFBundleVersion'], info['SUPublicEDKey']):
+        raise ValueError('Image and source metadata differ')
+    print(f'{product.name} {product.version}, build {product.build}, macOS {product.minimum}')

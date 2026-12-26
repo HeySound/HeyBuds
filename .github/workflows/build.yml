@@ -91,7 +91,6 @@ jobs:
           xcrun --find actool
           bash scripts/build.sh
           test -s dist/HeyBuds.app/Contents/Resources/Assets.car
-          test -s "dist/HeySound Helper.app/Contents/Resources/Assets.car"
       - name: Verify signed update feed
         run: |
           python3 - <<'PYCODE'
@@ -100,7 +99,7 @@ jobs:
               info = plistlib.load(f)
           subprocess.run(['swift', 'scripts/verify-update.swift', 'docs/appcast.xml', '-', info['SUPublicEDKey']], check=True)
           PYCODE
-      - name: Verify both local apps and disk images and package public source
+      - name: Verify HeyBuds and its disk image and package public source
         run: |
           python3 scripts/package-source.py --require-binaries
           test -s releases/source-manifest.json
@@ -111,7 +110,6 @@ jobs:
           name: HeyBuds-arm64
           path: |
             dist/HeyBuds-arm64.dmg
-            dist/HeySoundHelper-arm64.dmg
             releases/HeyBuds-v*-source.zip
             releases/source-manifest.json
             releases/SHA256SUMS
@@ -248,7 +246,7 @@ jobs:
             "$RUNNER_TEMP/snapshot/Sources/HeyBuds/MenuBarAnchor.swift" "$RUNNER_TEMP/check-anchor.swift" \
             -o "$RUNNER_TEMP/check-anchor"
           "$RUNNER_TEMP/check-anchor"
-      - name: Open the packaged apps and reopen the menu from background mode
+      - name: Open HeyBuds and reopen the menu from background mode
         env:
           REVISION: ${{ needs.systems.outputs.revision }}
           MAJOR: ${{ matrix.major }}
@@ -265,12 +263,13 @@ jobs:
           import os, subprocess
           from pathlib import Path
           from disk_image import mounted
+          from release_images import build_info, bundled_helper
           temp = Path(os.environ["RUNNER_TEMP"])
           folder = temp / "package/dist"
           image = "HeyBuds-arm64.dmg" if (folder / "HeyBuds-arm64.dmg").exists() else "HeyBudsClassic-universal.dmg"
           with mounted(folder / image) as volume:
               subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
-              if (temp / "snapshot/Sources/HeyBudsHelper/HeyBudsHelperApp.swift").exists():
+              if bundled_helper(build_info(temp / "snapshot")):
                   name = "HeySound" if (folder / "HeySoundHelper-arm64.dmg").exists() else "HeyBuds"
                   with mounted(folder / f"{name}Helper-arm64.dmg") as helper:
                       subprocess.run([temp / "test-menu-launch", helper / f"{name} Helper.app", volume / "HeyBuds.app"], check=True)
@@ -280,7 +279,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ inputs.check_update_from }}
-        run: gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
+          MAJOR: ${{ matrix.major }}
+        run: |
+          gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
+          if [[ "$MAJOR" -ge 26 ]]; then
+            gh release download --pattern HeyBudsClassic-universal.dmg --dir "$RUNNER_TEMP/previous" -- v2.0
+            if [[ "$PREVIOUS" == v2.0 ]]; then
+              gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/pre-transfer" -- v1.4.2
+            fi
+          fi
       - if: ${{ inputs.release_tag && inputs.check_update_from }}
         name: Check the exact build offered to the previous client
         env:
@@ -291,8 +298,20 @@ jobs:
           if [[ "$EXPECTED" == classic-v1.0 ]]; then image=HeyBudsClassic-universal.dmg; fi
           python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED" \
             "$RUNNER_TEMP/package/dist/$image" "$PREVIOUS"
-      - if: ${{ inputs.release_tag == 'v2.0' && inputs.check_update_from }}
-        name: Check that a Classic installation can upgrade after macOS moves to 26 or later
+      - if: ${{ inputs.release_tag && inputs.check_update_from && matrix.major >= 26 }}
+        name: Check the Classic upgrade after macOS moves to 26 or later
+        env:
+          EXPECTED: ${{ inputs.release_tag }}
         run: |
-          python3 scripts/test-update-route.py "$RUNNER_TEMP/package/dist/HeyBudsClassic-universal.dmg" \
-            v2.0 "$RUNNER_TEMP/package/dist/HeyBuds-arm64.dmg" classic-v1.0
+          previous="$RUNNER_TEMP/previous/HeyBudsClassic-universal.dmg"
+          dist="$RUNNER_TEMP/package/dist"
+          key=$(PYTHONPATH=scripts python3 -c 'from pathlib import Path; from release_images import build_info; print(build_info(Path("."))["SUPublicEDKey"])')
+          swift scripts/verify-update.swift "$dist/live-appcast.xml" "$previous" "$key" build:32
+          python3 scripts/test-update-route.py "$previous" "$EXPECTED" "$dist/HeyBuds-arm64.dmg" classic-v1.0
+      - if: ${{ inputs.release_tag && inputs.check_update_from == 'v2.0' && matrix.major >= 26 }}
+        name: Check the original feed URL with the last pre-transfer client
+        env:
+          EXPECTED: ${{ inputs.release_tag }}
+        run: |
+          python3 scripts/test-update-route.py "$RUNNER_TEMP/pre-transfer/HeyBuds-arm64.dmg" "$EXPECTED" \
+            "$RUNNER_TEMP/package/dist/HeyBuds-arm64.dmg" v1.4.2

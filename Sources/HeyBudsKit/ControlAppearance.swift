@@ -38,3 +38,62 @@ package struct BluetoothStatusButton: View {
         .help(state + " · " + actionLabel)
     }
 }
+
+/// Every custom row uses the same transient feedback. Only values confirmed
+/// by the model may draw a persistent selection.
+package struct PanelRowStyle: ButtonStyle {
+    package enum Kind { case row, compact, listening }
+    private let radius: CGFloat
+    private let selected: Bool
+    private let kind: Kind
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    package init(cornerRadius: CGFloat = 16, selected: Bool = false, kind: Kind = .row) {
+        self.radius = cornerRadius
+        self.selected = selected
+        self.kind = kind
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
+        Surface(label: configuration.label, radius: radius, selected: selected, kind: kind,
+                enabled: enabled, pressed: configuration.isPressed, reduceMotion: reduceMotion,
+                increasedContrast: contrast == .increased)
+    }
+
+    // Keep hover state per label even when the style is installed on a stack.
+    private struct Surface<Label: View>: View {
+        let label: Label
+        let radius: CGFloat
+        let selected: Bool
+        let kind: Kind
+        let enabled, pressed, reduceMotion, increasedContrast: Bool
+        private typealias HoverState = SwiftUI.State<Bool>
+        @HoverState private var hovering = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            let down = enabled && pressed
+            let over = enabled && hovering
+            let feedback = down ? 0.13 : over ? 0.06 : 0
+            let scale: CGFloat = kind == .row ? 0.985 : 0.96
+            label
+                .contentShape(Rectangle())
+                .background(Color.accentColor.opacity(selected ? (increasedContrast ? 0.19 : 0.105) : 0), in: shape)
+                .overlay {
+                    if kind != .listening {
+                        shape.fill(Color.primary.opacity(feedback)).allowsHitTesting(false)
+                    }
+                    if selected && increasedContrast {
+                        shape.strokeBorder(Color.accentColor, lineWidth: 1).allowsHitTesting(false)
+                    }
+                }
+                .opacity(enabled ? (down ? 0.77 : 1) : selected ? 0.92 : 0.58)
+                .scaleEffect(down && !reduceMotion ? scale : 1)
+                .onHover { hovering = $0 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: over)
+                .animation(reduceMotion || down ? nil : .easeOut(duration: 0.12), value: down)
+        }
+    }
+}

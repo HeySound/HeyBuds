@@ -15,9 +15,10 @@ package struct DeviceMenu<Items: View>: View {
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1).truncationMode(.tail)
             }
+            .padding(.horizontal, 3).frame(minHeight: 26)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(PanelRowStyle(cornerRadius: 7, kind: .compact)).menuIndicator(.hidden)
     }
 }
 

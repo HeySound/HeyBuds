@@ -2,13 +2,15 @@
 """Check release notes, independent ownership and exact public download destinations."""
 from pathlib import Path
 import unittest
-from release_images import BUDS_IMAGES, CLASSIC, HELPER, MODERN, SPEAKER, release_owner, verify_notes
+from release_images import (BUDS_IMAGES, CLASSIC, HELPER, HELPER_PAGE, MODERN, RELEASES, SPEAKER,
+                            build_info, bundled_helper, release_owner, verify_modern_links,
+                            verify_modern_notes, verify_notes)
 
 
 class SuiteNotes(unittest.TestCase):
     def setUp(self):
-        guide = (Path(__file__).resolve().parents[1] / 'docs/RELEASING.md').read_text(encoding='utf-8')
-        self.buds, self.speaker = [line for line in guide.splitlines() if line.startswith('<!-- heysound:')]
+        self.buds = '<!-- heysound:v1 {"product":"heybuds","version":"2.0","build":2000,"config":"buds-v1","asset":"HeyBuds-arm64.dmg"} -->'
+        self.speaker = '<!-- heysound:v1 {"product":"heyspeaker","version":"0.3","build":4,"config":"speaker-v1","asset":"HeySpeaker-arm64.dmg"} -->'
         self.links = [f'[{name}](https://github.com/HeySound/HeyBuds/releases/download/v2.0/{name})'
                       for name in BUDS_IMAGES]
         self.links.append(f'[Speaker](https://github.com/HeySound/HeySpeaker/releases/download/v0.3/{SPEAKER})')
@@ -52,6 +54,43 @@ class SuiteNotes(unittest.TestCase):
                      '\n'.join(list(reversed(self.links)) + [self.buds])):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 verify_notes(text)
+
+
+class StandaloneNotes(unittest.TestCase):
+    def setUp(self):
+        root = Path(__file__).resolve().parents[1]
+        self.info = build_info(root)
+        self.tag = 'v' + self.info['CFBundleShortVersionString']
+        guide = (root / 'docs/RELEASING.md').read_text(encoding='utf-8')
+        self.marker, = [line for line in guide.splitlines() if line.startswith('<!-- heysound:')]
+        self.link = f'{RELEASES}/download/{self.tag}/{MODERN}'
+        self.classic = f'{RELEASES}/download/v2.0/{CLASSIC}'
+        self.notes = '\n'.join([self.link, self.classic, HELPER_PAGE, self.marker])
+
+    def test_setup_protocol_does_not_require_a_bundled_helper(self):
+        self.assertEqual(self.info['HeyBudsSetupVersion'], 1)
+        self.assertFalse(bundled_helper(self.info))
+        for build in (31, 32, 1307, 1400, 1402, 2000, 2001):
+            with self.subTest(build=build):
+                self.assertEqual(bundled_helper({'CFBundleVersion': str(build)}), build in (1400, 1402, 2000))
+
+    def test_guide_matches_application(self):
+        verify_modern_notes(self.notes, self.tag, self.info)
+        verify_modern_notes(self.notes.replace('\n', '\r\n'), self.tag, self.info)
+        verify_modern_links(self.notes, self.tag, readme=True)
+
+    def test_wrong_links_or_markers_are_rejected(self):
+        for text in (self.notes.replace(self.marker, ''), self.notes + '\n' + self.marker,
+                     self.notes.replace('buds-v1', 'speaker-v1'), self.notes.replace(self.link, ''),
+                     self.notes.replace('"build":', '"build":1,"build":'),
+                     self.notes.replace('"build":' + self.info['CFBundleVersion'], '"build":2000'),
+                     self.notes.replace(HELPER_PAGE, f'{RELEASES}/download/{self.tag}/{HELPER}'),
+                     self.notes + f'\n{RELEASES}/download/v2.0/{HELPER}',
+                     self.notes.replace(self.classic, f'{RELEASES}/download/{self.tag}/{CLASSIC}')):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                verify_modern_notes(text, self.tag, self.info)
+        with self.assertRaises(ValueError):
+            verify_modern_links(self.notes.replace(self.classic, ''), self.tag, readme=True)
 
 
 if __name__ == '__main__':

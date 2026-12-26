@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from release_images import MODERN, CLASSIC, RELEASES, inspect
+from release_images import MODERN, CLASSIC, RELEASES, build_info, inspect
 
 ROOT = Path(__file__).resolve().parents[1]
 FEED = ROOT / 'docs/appcast.xml'
@@ -54,16 +54,19 @@ def prepare(args):
                            for name, (path, _, notes) in archives.items()):
         raise ValueError('Provide the matching disk image and notes for each release')
     primary = next(iter(archives.values()))[1]
+    info = build_info(ROOT)
     if MODERN in archives:
         source = (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()
         if primary.version != re.search(r'static let version="([^"]+)"', source).group(1):
             raise ValueError('Modern source version differs from the installed image')
+        if (primary.version, str(primary.build)) != (info['CFBundleShortVersionString'], info['CFBundleVersion']):
+            raise ValueError('Modern image and build metadata differ')
     base = ('classic-v' if args.classic_only else 'v') + primary.version
     tag = args.release_tag or base
     if tag not in {base, base + '-build' + str(primary.build)} or not re.fullmatch(r'(?:classic-)?v\d+(?:\.\d+){1,2}(?:-build\d+)?', tag):
         raise ValueError('Use a stable tag matching the primary application')
     key = primary.key
-    pinned = re.search(r'<key>SUPublicEDKey</key><string>([^<]+)</string>', (ROOT / 'scripts/build.sh').read_text()).group(1)
+    pinned = info['SUPublicEDKey']
     if key != pinned or any(product.key != key for _, product, _ in archives.values()):
         raise ValueError('Signing public keys differ')
     subprocess.run(VERIFY + [str(args.previous_feed), '-', key], check=True)

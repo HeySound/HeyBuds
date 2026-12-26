@@ -391,6 +391,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
         services.monitor?.watch(visible)
         if !ready, !connecting, setupDeviceID == nil, !helperSelectionPinned {
+            let previous = selectedID
             let connected=knownConnectedDevices
             if candidate?.audioConnected != true,
                let next=connected.first(where:{ !$0.systemAudioOnly }) ?? connected.first {
@@ -398,6 +399,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             } else if candidate == nil {
                 selectedID=visible.first?.id
             }
+            if role == .controller, previous != nil, selectedID != previous { error = nil }
         }
         // A fresh system connection can try again. Repeated route notifications
         // and panel opens while the same audio link is up must not restart the loop.
@@ -489,7 +491,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         learningID = learning == nil ? nil : candidate.id
         let token=UUID(); connectionToken=token
         stalledControlID = nil
-        manualDisconnect=false; error=nil; notice=nil; noiseControlHint=nil; phase="connecting"; onStatusChange?()
+        manualDisconnect=false; error=nil; phase="connecting"; onStatusChange?()
         let override=overrideID
         connectTask=Task { [weak self] in
             guard let self else { return }
@@ -554,10 +556,13 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                         } else if changed { self.onStatusChange?() }
                     }
                     s.onClose = { [weak self,weak s] reason in
-                        guard let self, self.session === s else { return }
+                        guard let self, let s, self.session === s else { return }
                         if startsWithSDP { self.recordDiagnostic("Redmi control channel lost") }
                         self.activeCompanion = nil
                         self.invalidateOperation();self.sessionID=UUID()
+                        // A closed session must not supply the model or transport
+                        // for a device selected by the next discovery pass.
+                        if self.role == .controller, !self.connecting { self.session = nil }
                         self.phase="idle"; self.error=reason; self.revision += 1
                         self.updateBatteries()
                         self.onStatusChange?()
@@ -649,13 +654,14 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     private func invalidateOperation() {
         dualTrial = nil
         operationToken=UUID();operationTask?.cancel();operationTask=nil;operation=nil
+        notice=nil; noiseControlHint=nil
     }
     package func disconnect(audio:Bool) {
         learningID=nil; activeLocal=nil; activeCompanion=nil
         manualDisconnect=true;cancelRetry();connectTask?.cancel();connectTask=nil
         connectionToken=UUID()
         invalidateOperation();sessionID=UUID()
-        session?.close(); session=nil; phase="idle"; revision += 1; notice=nil; noiseControlHint=nil
+        session?.close(); session=nil; phase="idle"; revision += 1
         updateBatteries()
         onStatusChange?()
         if role == .controller { handoff?.releaseControl() }

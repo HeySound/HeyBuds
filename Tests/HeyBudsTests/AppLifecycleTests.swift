@@ -149,6 +149,52 @@ import HeyBudsProtocol
     current.release();try await eventually { !f.app.operationBusy }
 }
 
+@Test @MainActor func lostControlsDoNotLeaveSuccessOrDeviceInfoOnTheNextSelection() async throws {
+    let audio = DeviceCandidate(id:"audio", name:"Other headphones", audioConnected:true,
+                                classicAddress:nil, systemAudioOnly:true)
+    let f = try AppFixture(discover: { _ in [audio] })
+    defer { f.cleanup() }
+    try await f.open()
+    let lateClose = try #require(f.app.session?.onClose)
+    f.app.perform { _ in .confirmed }
+    try await eventually { !f.app.operationBusy && f.app.notice != nil }
+    f.radios[0].onEvent?(.closed("Link lost"))
+    #expect(!f.app.ready && f.app.notice == nil && f.app.error == "Link lost")
+    #expect(f.app.transportLabel.isEmpty && f.app.state.noise == nil)
+    await f.app.rescan()
+    let identity = f.app.sessionID
+    lateClose("Stale failure")
+    #expect(f.app.selectedID == audio.id && f.app.model == nil)
+    #expect(f.app.sessionID == identity && f.app.error == nil && f.app.notice == nil)
+}
+
+@Test @MainActor func switchingWhileNoiseIsPendingKeepsOnlyTheNewReadback() async throws {
+    let f = try AppFixture()
+    defer { f.cleanup() }
+    try await f.open()
+    let old = Latch(), current = Latch()
+    f.radios[0].delayNoise = old
+    f.app.selectNoise(.deep)
+    f.app.performRefresh()
+    f.app.perform { _ in Issue.record("Write overlapped a pending noise command"); return .confirmed }
+    try await eventually { old.entered }
+    #expect(f.app.pendingNoise == .deep && f.app.state.noise == .off)
+    f.app.select(f.devices[1].id)
+    #expect(!f.app.operationBusy && f.app.pendingNoise == nil && f.app.state.noise == nil)
+    try await eventually { f.app.ready && f.radios.last?.lastCommand == Command.gestures }
+    let next = try #require(f.radios.last)
+    next.delayNoise = current
+    next.noiseMask = 16
+    f.app.selectNoise(.deep)
+    try await eventually { current.entered }
+    old.release()
+    for _ in 0..<30 { await Task.yield() }
+    #expect(f.app.pendingNoise == .deep && f.app.state.noise == .off && f.app.error == nil)
+    current.release()
+    try await eventually { !f.app.operationBusy }
+    #expect(f.app.state.noise == .deep && next.noiseWrites == 1 && f.app.error == nil)
+}
+
 @Test @MainActor func lateReconnectCannotReplaceHealthyNewSession() async throws {
     let f=try AppFixture();defer { f.cleanup() };try await f.open();f.app.autoReconnect=true
     // Let the connection task finish initialization before simulating link loss.

@@ -8,11 +8,13 @@
 
 <table width="100%">
   <tr><th>下载</th><th>设备</th><th>系统与芯片</th></tr>
-  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBuds-arm64.dmg">HeyBuds 2.0</a></strong></td><td>蓝牙耳机</td><td>macOS 26+ · Apple Silicon</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0.1/HeyBuds-arm64.dmg">HeyBuds 2.0.1</a></strong></td><td>蓝牙耳机</td><td>macOS 26+ · Apple Silicon</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg">HeyBuds Classic 1.0</a></strong></td><td>蓝牙耳机</td><td>macOS 13–15 · Apple Silicon / Intel</td></tr>
-  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeySoundHelper-arm64.dmg">HeySound Helper 1.0</a></strong></td><td>耳机与音箱适配（可选）</td><td>macOS 26+ · Apple Silicon</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeySound-Helper/releases/latest">HeySound Helper</a></strong></td><td>耳机与音箱适配（可选）</td><td>macOS 26+ · Apple Silicon</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeySpeaker/releases/download/v0.3/HeySpeaker-arm64.dmg">HeySpeaker 0.3</a></strong></td><td>蓝牙音箱</td><td>macOS 26+ · Apple Silicon</td></tr>
 </table>
+
+新建耳机适配请使用明确支持 HeyBuds 2.0.1 的助手版本。Helper 1.0 仅支持 HeyBuds 2.0，已保存的配置仍可继续使用。
 
 <table width="100%">
   <tr>
@@ -58,7 +60,7 @@
 
 [完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md) · [Classic 支持型号](https://github.com/HeySound/HeyBuds/blob/classic-v1.0/docs/SUPPORTED_DEVICES.md)
 
-## 健康（HeyBuds 2.0）
+## 听音健康
 
 在设置中开启「健康」，可查看所选耳机近七天的听音时长和按时长加权的平均音量。音量百分比反映 Mac 的输出设置，无法换算为耳内分贝。记录仅保存在本机，功能默认关闭。部分 OPPO 和一加耳机还可单独开启实验性的颈椎健康功能。
 

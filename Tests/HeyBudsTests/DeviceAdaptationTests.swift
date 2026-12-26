@@ -188,7 +188,14 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
         #expect(url.percentEncodedQuery?.contains("%2B") == true)
         let text = String(decoding: try draft.encoded(), as: UTF8.self)
         #expect(url.queryItems?.last?.value?.contains(text) == true)
-        #expect(text.contains(AppIdentity.version) && !text.contains("%"))
+        // This saved record came from the 2.0 setup profile. Its version must
+        // not change when the controller and Helper ship independently.
+        let payload = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        #expect(payload["version"] as? String == "2.0")
+        #expect(payload["helper"] as? String == "1.0")
+        #expect(payload["product"] as? String == "heybuds")
+        #expect(payload["results"] as? [String: String] == ["connection": "passed", "battery": outcome])
+        #expect(!text.contains("%"))
         #expect(link.absoluteString.utf8.count < 1800)
     }
 }

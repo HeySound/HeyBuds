@@ -69,6 +69,7 @@ package struct PanelRowStyle: ButtonStyle {
         let selected: Bool
         let kind: Kind
         let enabled, pressed, reduceMotion, increasedContrast: Bool
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
         private typealias HoverState = SwiftUI.State<Bool>
         @HoverState private var hovering = false
 
@@ -82,7 +83,7 @@ package struct PanelRowStyle: ButtonStyle {
                 .contentShape(Rectangle())
                 .background(Color.accentColor.opacity(selected ? (increasedContrast ? 0.19 : 0.105) : 0), in: shape)
                 .overlay {
-                    if kind != .listening {
+                    if kind != .listening || reduceTransparency {
                         shape.fill(Color.primary.opacity(feedback)).allowsHitTesting(false)
                     }
                     if selected && increasedContrast {

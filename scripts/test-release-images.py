@@ -20,7 +20,7 @@ class SuiteNotes(unittest.TestCase):
     def test_original_feed_only_for_pre_transfer_builds(self):
         for build in (31, 1000, 1402):
             self.assertEqual(release_owner(build), 'abaichuan1017')
-        for build in (32, 999, 2000, 2001):
+        for build in (32, 999, 2000, 2001, 2002):
             self.assertEqual(release_owner(build), 'HeySound')
 
     def test_each_release_has_its_own_profile(self):
@@ -70,7 +70,7 @@ class StandaloneNotes(unittest.TestCase):
     def test_setup_protocol_does_not_require_a_bundled_helper(self):
         self.assertEqual(self.info['HeyBudsSetupVersion'], 1)
         self.assertFalse(bundled_helper(self.info))
-        for build in (31, 32, 1307, 1400, 1402, 2000, 2001):
+        for build in (31, 32, 1307, 1400, 1402, 2000, 2001, 2002):
             with self.subTest(build=build):
                 self.assertEqual(bundled_helper({'CFBundleVersion': str(build)}), build in (1400, 1402, 2000))
 

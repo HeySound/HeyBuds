@@ -307,9 +307,13 @@ struct PanelView: View {
         }
     }
     private var noiseModeButtons:some View {
-        NoiseControls(options:app.model?.noiseOptions ?? [],selection:app.state.noise,pending:app.pendingNoise,
+        let sessionID=app.sessionID
+        return NoiseControls(options:app.model?.noiseOptions ?? [],selection:app.state.noise,pending:app.pendingNoise,
                       enabled:app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise),
-                      select:app.selectNoise)
+                      sessionID:sessionID) { mode in
+            guard app.sessionID == sessionID else { return }
+            app.selectNoise(mode)
+        }
     }
     private var footerHintText:String? {
         if page == .home {
@@ -355,9 +359,11 @@ struct PanelView: View {
         return L("预设 ","Preset ")+String(id)
     }
     private func eqChoice(_ id:UInt8,name:String) -> some View {
-        Toggle(name, isOn: Binding(
+        let sessionID=app.sessionID
+        return Toggle(name, isOn: Binding(
             get: { app.state.eq == id },
             set: { requested in
+                guard app.sessionID == sessionID, app.canWrite(Command.setEQ,reading:Command.equalizer) else { return }
                 // Selecting the current preset can also leave a conflicting game mode.
                 guard requested || (app.model?.gameBlocksEQ == true && (app.state.gameSound ?? 0) > 0) else { return }
                 app.perform { try await $0.setEQ(id) }
@@ -391,7 +397,7 @@ struct PanelView: View {
         }.padding(.vertical,6)
     }
     private var navigationHeader:some View {
-        PanelNavigationHeader(title:pageTitle) { navigation.back() }
+        PanelNavigationHeader(title:pageTitle,updating:app.operation == .write) { navigation.back() }
     }
     private var pageTitle:String {
         switch page {
@@ -715,8 +721,13 @@ struct PanelView: View {
         }.frame(maxWidth:.infinity,minHeight:30,alignment:.leading)
     }
     private func settingPicker<Value:Hashable>(_ title:String,helpText:String? = nil,isDisabled:Bool = false,selection:Binding<Value>,choices:[SettingsChoice<Value>]) -> some View {
-        settingRow(title,helpText:helpText) {
-            SettingsMenu(title:title,choices:choices,selection:selection,enabled:!isDisabled).frame(width:132)
+        let sessionID=app.sessionID
+        let guarded=Binding<Value>(get:{ selection.wrappedValue },set:{ value in
+            guard app.sessionID == sessionID else { return }
+            selection.wrappedValue=value
+        })
+        return settingRow(title,helpText:helpText) {
+            SettingsMenu(title:title,choices:choices,selection:guarded,enabled:!isDisabled,sessionID:sessionID).frame(width:132)
         }
     }
     private func settingToggle(_ title:String,helpText:String? = nil,isOn:Binding<Bool>) -> some View {
@@ -816,6 +827,7 @@ struct PanelView: View {
 
 struct PanelNavigationHeader:View {
     let title:String
+    var updating=false
     let onBack:() -> Void
     var body:some View {
         HStack(spacing:10) {
@@ -825,6 +837,11 @@ struct PanelNavigationHeader:View {
                 .help(L("返回","Back")).accessibilityLabel(L("返回","Back"))
             Text(title).font(.system(size:16,weight:.semibold))
             Spacer(minLength:0)
+            if updating {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(L("正在更新","Updating"))
+                    .help(L("等待耳机确认","Waiting for the earbuds"))
+            }
         }
     }
 }
@@ -861,16 +878,24 @@ struct SettingsLabel:View {
 struct SettingsActionRow:View {
     let title:String, symbol:String
     var detail:String?=nil
+    var standalone=false
     let action:() -> Void
     var body:some View {
         Button(action:action) {
-            HStack(spacing:12) {
-                Text(title).font(.system(size:13,weight:.regular)).fixedSize(horizontal:false,vertical:true).layoutPriority(1)
-                Spacer(minLength:0)
-                if let detail { Text(detail).font(.system(size:13,weight:.regular)).foregroundStyle(.secondary).monospacedDigit() }
-                Image(systemName:symbol).font(.system(size:11,weight:.medium)).foregroundStyle(.secondary).frame(width:16)
-            }.frame(maxWidth:.infinity,minHeight:30,alignment:.leading).contentShape(Rectangle())
-        }.buttonStyle(PanelRowStyle(cornerRadius:8))
+            if standalone {
+                row.card(verticalPadding:6).contentShape(Rectangle())
+            } else {
+                row.contentShape(Rectangle())
+            }
+        }.buttonStyle(PanelRowStyle(cornerRadius:standalone ? 16 : 8))
+    }
+    private var row:some View {
+        HStack(spacing:12) {
+            Text(title).font(.system(size:13,weight:.regular)).fixedSize(horizontal:false,vertical:true).layoutPriority(1)
+            Spacer(minLength:0)
+            if let detail { Text(detail).font(.system(size:13,weight:.regular)).foregroundStyle(.secondary).monospacedDigit() }
+            Image(systemName:symbol).font(.system(size:11,weight:.medium)).foregroundStyle(.secondary).frame(width:16)
+        }.frame(maxWidth:.infinity,minHeight:30,alignment:.leading)
     }
 }
 
@@ -881,9 +906,9 @@ struct UpdatesSection:View {
         VStack(alignment:.leading,spacing:6) {
             Text(L("关于","About")).font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary).padding(.horizontal,12)
             VStack(spacing:8) {
-                SettingsActionRow(title:L("检查更新…","Check for updates…"),symbol:"arrow.down.circle",detail:AppIdentity.version) {
+                SettingsActionRow(title:L("检查更新…","Check for updates…"),symbol:"arrow.down.circle",detail:AppIdentity.version,standalone:true) {
                     NativeUpdater.shared.checkForUpdates()
-                }.disabled(!NativeUpdater.shared.canCheckForUpdates).card(verticalPadding:6)
+                }.disabled(!NativeUpdater.shared.canCheckForUpdates)
                 Button { showingDonation=true } label: {
                     HStack(spacing:8) {
                         Image(systemName:"cup.and.saucer").frame(width:18)

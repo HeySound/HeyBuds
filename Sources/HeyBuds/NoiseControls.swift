@@ -22,6 +22,7 @@ struct NoiseControls: View {
     let selection: NoiseMode?
     let pending: NoiseMode?
     let enabled: Bool
+    var sessionID: UUID? = nil
     let select: (NoiseMode) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -80,7 +81,7 @@ struct NoiseControls: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .overlay(alignment:.bottom) {
             if showsMenu {
-                NoiseStrengthMenu(options:choice.levels,selection:selection,enabled:enabled,onSelect:select)
+                NoiseStrengthMenu(options:choice.levels,selection:selection,enabled:enabled,sessionID:sessionID,onSelect:select)
                     .frame(maxWidth:.infinity).frame(height:16)
             }
         }

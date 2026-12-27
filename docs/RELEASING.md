@@ -18,14 +18,14 @@ Use Xcode 27 to compile `scripts/icons/HeyBuds.icon` for distribution. CI requir
 
 ## Release assets and setup
 
-Upload only `HeyBuds-arm64.dmg` for `v2.0.1` (build 2001). Keep the [Classic 1.0 universal image](https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg) on the original shared release. Its source tag is `classic-v1.0` and its build is 32. Preserve all older downloads and tags.
+Upload only `HeyBuds-arm64.dmg` for `v2.0.2` (build 2002). Keep the [Classic 1.0 universal image](https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg) on the original shared release. Its source tag is `classic-v1.0` and its build is 32. Preserve all older downloads and tags.
 
 Link the [independent Helper release page](https://github.com/HeySound/HeySound-Helper/releases/latest) in the app, both READMEs and release notes. Include the full HeyBuds download URL in the release notes. HeySound Helper 1.0 checks for HeyBuds 2.0 build 2000 and rejects other versions. Until a matching Helper ships, explain this in both languages. Keep existing local profiles and the setup protocol version intact.
 
 Include exactly one machine-readable line in the GitHub release body. It selects a profile compiled into Helper. Confirm compatibility with the independently maintained Helper and feedback receiver before announcing support. Never embed commands, external configuration URLs or device data in the marker.
 
 ```text
-<!-- heysound:v1 {"product":"heybuds","version":"2.0.1","build":2001,"config":"buds-v1","asset":"HeyBuds-arm64.dmg"} -->
+<!-- heysound:v1 {"product":"heybuds","version":"2.0.2","build":2002,"config":"buds-v1","asset":"HeyBuds-arm64.dmg"} -->
 ```
 
 Stage the exact distribution image in its own directory. Set `STAGE` to that directory and keep draft notes in its `notes` subdirectory. Use the README drafts that contain the final download links. For Sparkle, write Chinese bullets first, leave a blank line, then write the English bullets.
@@ -45,13 +45,13 @@ Forks must use their own feed and signing key. Initialize a new signing account 
 
 Review both languages, system ranges, architectures and download links in the unsigned preview. Verify that the entire Classic item remains unchanged. Repeat the preview command without `--preview` and its path to sign the modern archive and the feed. Keep the image unchanged. Pass `--previous-feed` to use a separately fetched signed feed. To update Classic alone use `--classic-only --classic-archive IMAGE --notes-file NOTES`.
 
-Classic uses builds 32 through 999 from macOS 13.0 to 15.99.99 without an architecture restriction. Modern builds start at 1000 and require macOS 26 or later and [arm64 hardware](https://sparkle-project.org/documentation/publishing/#minimum-system-version-requirements). Verify each archive with `scripts/verify-update.swift` using `build:32` or `build:2001`. A new build with the same display version needs a distinct tag and `--release-tag`. Helper compatibility must be verified separately for such a tag.
+Classic uses builds 32 through 999 from macOS 13.0 to 15.99.99 without an architecture restriction. Modern builds start at 1000 and require macOS 26 or later and [arm64 hardware](https://sparkle-project.org/documentation/publishing/#minimum-system-version-requirements). Verify each archive with `scripts/verify-update.swift` using `build:32` or `build:2002`. A new build with the same display version needs a distinct tag and `--release-tag`. Helper compatibility must be verified separately for such a tag.
 
 ## Publication and checks
 
 Publish the matching source tag and image as Latest. Verify the public asset against the staged bytes before publishing the signed feed and README links. Confirm that the original owner and organization raw feed URLs serve the same signed file. Keep the former repository address available for redirects.
 
-Run the workflow with `release_tag=v2.0.1` and `check_update_from=v2.0` on modern Macs. This checks the previous release, the pre-transfer `v1.4.2` client and the upgrade from Classic after moving to macOS 26 or later. Each client uses its own Sparkle framework and feed address.
+Run the workflow with `release_tag=v2.0.2` and `check_update_from=v2.0` on modern Macs. This checks the previous release, the pre-transfer `v1.4.2` client and the upgrade from Classic after moving to macOS 26 or later. Each client uses its own Sparkle framework and feed address.
 
 Use `release_tag=classic-v1.0` and `check_update_from=0.6.9` for Classic. The unchanged 0.6.8 build 31 DMG remains at GitHub release `0.6.9` with source tag `v0.6.8-build31`. The Classic route runs the original universal Sparkle framework in a native test host on Apple silicon and Intel. The old app itself was arm64-only. Intel users install Classic manually the first time. Check older macOS versions and physical Bluetooth devices independently.
 

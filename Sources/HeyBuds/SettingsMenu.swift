@@ -14,6 +14,7 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
     let choices:[SettingsChoice<Value>]
     @Binding var selection:Value
     var enabled=true
+    var sessionID:UUID? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context:Context) -> NSPopUpButton {
@@ -28,8 +29,13 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
     }
     func updateNSView(_ button:NSPopUpButton,context:Context) {
         let coordinator=context.coordinator
-        if coordinator.choices != choices {
+        let active=enabled && context.environment.isEnabled
+        if coordinator.choices != choices || coordinator.sessionID != sessionID || coordinator.active != active {
+            coordinator.onSelect=nil
+            button.menu?.cancelTracking()
             coordinator.choices=choices
+            coordinator.sessionID=sessionID
+            coordinator.active=active
             let menu=NSMenu()
             menu.autoenablesItems=false
             menu.font = .systemFont(ofSize:13,weight:.regular)
@@ -42,8 +48,9 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
         }
         coordinator.onSelect={ selection=$0 }
         let selected=choices.firstIndex(where:{$0.value == selection})
-        button.selectItem(at:selected ?? -1)
-        button.isEnabled=enabled && context.environment.isEnabled
+        coordinator.confirmedIndex=selected ?? -1
+        button.selectItem(at:coordinator.confirmedIndex)
+        button.isEnabled=active
         button.appearance=NSAppearance(named:context.environment.colorScheme == .dark ? .darkAqua : .aqua)
         button.setAccessibilityLabel(title)
         button.setAccessibilityValue(selected.map { choices[$0].title } ?? "")
@@ -52,12 +59,26 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
     func sizeThatFits(_ proposal:ProposedViewSize,nsView:NSPopUpButton,context:Context) -> CGSize? {
         CGSize(width:proposal.width ?? 132,height:nsView.intrinsicContentSize.height)
     }
-    final class Coordinator:NSObject {
+    static func dismantleNSView(_ button:NSPopUpButton,coordinator:Coordinator) {
+        coordinator.onSelect=nil
+        button.menu?.cancelTracking()
+        button.action=nil
+        button.target=nil
+    }
+    @MainActor final class Coordinator:NSObject {
+        var sessionID:UUID?
+        var active=false
+        var confirmedIndex = -1
         var choices:[SettingsChoice<Value>]=[]
         var onSelect:((Value) -> Void)?
         @objc func choose(_ button:NSPopUpButton) {
-            guard button.isEnabled, let index=button.selectedItem?.tag, choices.indices.contains(index) else { return }
-            onSelect?(choices[index].value)
+            let choice=button.selectedItem
+            // Keep showing the last confirmed value until the binding changes, even
+            // if the setter rejects the request without scheduling a redraw.
+            button.selectItem(at:confirmedIndex)
+            guard active, button.isEnabled, let choice, choice.isEnabled, choice.menu === button.menu,
+                  choices.indices.contains(choice.tag), choice.tag != confirmedIndex else { return }
+            onSelect?(choices[choice.tag].value)
         }
     }
 }

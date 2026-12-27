@@ -15,18 +15,18 @@ The earbud icon is slightly larger and vertically centered in the menu bar. It a
       <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0.3/HeyBuds-arm64.dmg" length="5159788" type="application/octet-stream" sparkle:edSignature="OEBOeiamzcnGiUDUpu31EBPZ3RPc9SDXDZrkD8MGUdvoGUHOqbEz1FSx3krQQRiA3bfnAUg0TMofF7MxseMHBw=="></enclosure>
     </item>
     <item>
-      <title>HeyBuds Classic 1.0</title>
-      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.0</link>
-      <sparkle:version>32</sparkle:version>
-      <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
+      <title>HeyBuds Classic 1.0.1</title>
+      <link>https://github.com/HeySound/HeyBuds/releases/tag/classic-v1.0.1</link>
+      <sparkle:version>33</sparkle:version>
+      <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <sparkle:maximumSystemVersion>15.99.99</sparkle:maximumSystemVersion>
-      <description sparkle:format="plain-text">• HeyBuds Classic 1.0 面向 macOS 13–15，Apple Silicon 和 Intel Mac 使用同一份安装包。 • 修复启动、后台重开或切换显示器后，面板可能出现在屏幕左下角的问题。
-• HeyBuds Classic 1.0 includes both Apple silicon and Intel builds for macOS 13–15. • Fixed a panel that could open in the bottom-left corner after launch, reopening from the background or changing displays.</description>
-      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg" length="4228074" type="application/octet-stream" sparkle:edSignature="QaPotFMopB3Tfc6lAMTEYBPGm5nTUS4rhAWnBHfk3u9xen68ia18MAmHPAgI9NU+P1L977wjY21Y90i9J4crCA=="></enclosure>
+      <description sparkle:format="plain-text">菜单栏的耳机图标稍大了一些，现在上下居中。无论是否显示电量，图标都会随系统切换深浅色。
+The earbud icon is slightly larger and vertically centered in the menu bar. It adapts to light and dark appearances with or without the battery percentage.</description>
+      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/classic-v1.0.1/HeyBudsClassic-universal.dmg" length="4228502" type="application/octet-stream" sparkle:edSignature="FobSMcnwtUSxO3l1G0ohxjC0hMrlb9pPeS5bwqxAMXBNga2QEtHfZ+3arQ7Ii56XbRy661nvmA8+YTCrVy/SAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: J1Nq2QqKzTsvI5QeRliBilYJq/QthenS5OkL3D0k2mDvbgH36ic+c4Upnf1/TxEBvJHNaOMY1kyUjWvAbYXwCg==
-length: 2614
+edSignature: zZfKbjobnFzHcTUldeSAmWhqCTkqz875MSnCp3+Lw1bXwcHy3ztYHF2f7VvCWKpECeiQUa49c0GyaWU6hBgICQ==
+length: 2503
 -->

@@ -4,15 +4,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 2.0</title>
-      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.0</link>
-      <sparkle:version>2000</sparkle:version>
-      <sparkle:shortVersionString>2.0</sparkle:shortVersionString>
+      <title>HeyBuds 2.0.2</title>
+      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.0.2</link>
+      <sparkle:version>2002</sparkle:version>
+      <sparkle:shortVersionString>2.0.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <description sparkle:format="plain-text">• 新增可选的「健康」页面，查看近七天的听音时长和平均音量。支持的耳机还可试用颈椎健康功能。 • 修复双屏切换后菜单栏面板可能无法打开的问题。 • 设置中的「为我的设备适配」现在可下载 HeySound Helper。
-• The optional Health page shows seven days of listening time and average volume. Supported headphones can also try experimental posture features. • Fixed a panel that could fail to open after switching displays. • Choose Set up my device in Settings to download HeySound Helper.</description>
-      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBuds-arm64.dmg" length="5148828" type="application/octet-stream" sparkle:edSignature="dsjHoigajtPn3yGZOa3PadW35iSbXgYPYT0StU3qvmBjJD9pm3i2h0pQA+C8mvkbawkLqG6nwu9kwAPjd/QMDg=="></enclosure>
+      <description sparkle:format="plain-text">设备和均衡器菜单会标出当前选项，空间音频也增加了整行高亮和勾选标记。 统一了听音模式、设置和连接提示中按钮的按下反馈。拖出按钮后松开即可取消，切换耳机后，旧菜单与提示会一并失效。 “检查更新”整张卡片都可以点击。高级设置会显示等待耳机确认的进度。 「为我的设备适配」现在会打开 HeySound Helper 的独立下载页。
+Device and EQ menus now show the current choice. Spatial audio highlights the selected row and adds a checkmark. Listening modes, settings and connection alerts now give consistent feedback when pressed. Drag outside a button to cancel. Switching headphones dismisses outdated choices and notices. The whole update card is clickable. Advanced settings show when a change is awaiting confirmation. Set up my device now opens the separate HeySound Helper download page.</description>
+      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0.2/HeyBuds-arm64.dmg" length="4094064" type="application/octet-stream" sparkle:edSignature="TvE/kW14h/kRZE53O4NroFhTeG0XdxicNrnyTwQRwRh+h0O5LhGpO+RQRrcz9NDqq4Gkxwac+Ba5Jc4I/VzMAw=="></enclosure>
     </item>
     <item>
       <title>HeyBuds Classic 1.0</title>
@@ -27,6 +27,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZGHyYSVLo9MoPiAv6JFWtd8JHCkC0R0TDl6R0Vi4mDS902CFwrtz10qj3LVRfHCM/cab5/ZQ62YeJ4Ns2l4nCg==
-length: 2892
+edSignature: Hd5ifYGjdpM3sJqvYP3bAr2YWmk7o+54AViYO6RImLcjGNjpOGZcjKldq3WzuG/5VFW9Cf+/GNS+imaRvTWGDg==
+length: 3243
 -->

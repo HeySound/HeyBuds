@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.3 — 2026-12-27
+
+- 菜单栏的耳机图标稍大了一些，现在上下居中。无论是否显示电量，图标都会随系统切换深浅色。
+
+- The earbud icon is slightly larger and vertically centered in the menu bar. It adapts to light and dark appearances with or without the battery percentage.
+
 ## 2.0.2 — 2026-12-27
 
 - 设备和均衡器菜单会标出当前选项，空间音频也增加了整行高亮和勾选标记。

@@ -8,13 +8,13 @@
 
 <table width="100%">
   <tr><th>下载</th><th>设备</th><th>系统与芯片</th></tr>
-  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0.2/HeyBuds-arm64.dmg">HeyBuds 2.0.2</a></strong></td><td>蓝牙耳机</td><td>macOS 26+ · Apple Silicon</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0.3/HeyBuds-arm64.dmg">HeyBuds 2.0.3</a></strong></td><td>蓝牙耳机</td><td>macOS 26+ · Apple Silicon</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg">HeyBuds Classic 1.0</a></strong></td><td>蓝牙耳机</td><td>macOS 13–15 · Apple Silicon / Intel</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeySound-Helper/releases/latest">HeySound Helper</a></strong></td><td>耳机与音箱适配（可选）</td><td>macOS 26+ · Apple Silicon</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeySpeaker/releases/download/v0.3/HeySpeaker-arm64.dmg">HeySpeaker 0.3</a></strong></td><td>蓝牙音箱</td><td>macOS 26+ · Apple Silicon</td></tr>
 </table>
 
-新建耳机适配请使用明确支持 HeyBuds 2.0.2 的助手版本。Helper 1.0 仅支持 HeyBuds 2.0，已保存的配置仍可继续使用。
+新建耳机适配请使用明确支持 HeyBuds 2.0.3 的助手版本。Helper 1.0 仅支持 HeyBuds 2.0，已保存的配置仍可继续使用。
 
 <table width="100%">
   <tr>

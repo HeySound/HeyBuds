@@ -4,7 +4,7 @@ import Foundation
 /// two generations of the app from owning the same earbud control session.
 package enum AppIdentity {
     package static let name="HeyBuds"
-    package static let version="2.0.2"
+    package static let version="2.0.3"
     package static let helperVersion="1.0"
     package static let helperBuild="1500"
     package static let repository="HeySound/HeyBuds"

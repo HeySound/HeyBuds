@@ -8,13 +8,13 @@
 
 <table width="100%">
   <tr><th>Download</th><th>Devices</th><th>System and chip</th></tr>
-  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0.2/HeyBuds-arm64.dmg">HeyBuds 2.0.2</a></strong></td><td>Headphones</td><td>macOS 26+ · Apple Silicon</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0.3/HeyBuds-arm64.dmg">HeyBuds 2.0.3</a></strong></td><td>Headphones</td><td>macOS 26+ · Apple Silicon</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg">HeyBuds Classic 1.0</a></strong></td><td>Headphones</td><td>macOS 13–15 · Apple Silicon / Intel</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeySound-Helper/releases/latest">HeySound Helper</a></strong></td><td>Optional setup for headphones and speakers</td><td>macOS 26+ · Apple Silicon</td></tr>
   <tr><td><strong><a href="https://github.com/HeySound/HeySpeaker/releases/download/v0.3/HeySpeaker-arm64.dmg">HeySpeaker 0.3</a></strong></td><td>Speakers</td><td>macOS 26+ · Apple Silicon</td></tr>
 </table>
 
-To set up new headphones, use a Helper release that lists support for HeyBuds 2.0.2. Helper 1.0 only supports HeyBuds 2.0. Saved profiles still work.
+To set up new headphones, use a Helper release that lists support for HeyBuds 2.0.3. Helper 1.0 only supports HeyBuds 2.0. Saved profiles still work.
 
 <table width="100%">
   <tr>

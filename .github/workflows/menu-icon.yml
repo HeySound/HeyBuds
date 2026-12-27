@@ -1,0 +1,27 @@
+name: Menu bar alignment
+on:
+  push:
+    branches: [test/heybuds-menu-icon]
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare image-only and battery layouts in a native status item
+        run: |
+          set -euo pipefail
+          system=$(sw_vers -productVersion)
+          arch=$(uname -m)
+          echo "macOS $system $arch"
+          swiftc -parse-as-library -target "$arch-apple-macosx${system%%.*}.0" \
+            Sources/HeyBuds/MenuBarIcon.swift scripts/test-menu-icon.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"

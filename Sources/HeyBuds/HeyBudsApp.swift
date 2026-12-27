@@ -25,13 +25,8 @@ import HeyBudsBluetooth
     private var announcements:[(device:DeviceCandidate,disconnected:Bool)]=[]
     private var panelRequest:Task<Void,Never>?
     private let panelPlacement=MenuPanelPlacement()
-    private lazy var connectedIcon=menuIcon(EarbudIcon.pair)
-    private lazy var disconnectedIcon=menuIcon(EarbudIcon.enclosure)
-    private func menuIcon(_ name:String) -> NSImage? {
-        let image=NSImage(systemSymbolName:name,accessibilityDescription:AppIdentity.name)
-        image?.isTemplate=true
-        return image
-    }
+    private lazy var connectedIcon = MenuBarIcon.image(symbol: EarbudIcon.pair, label: AppIdentity.name)
+    private lazy var disconnectedIcon = MenuBarIcon.image(symbol: EarbudIcon.enclosure, label: AppIdentity.name)
     private func configureStatusButton(_ button:NSStatusBarButton, connected:Bool, battery:String="") {
         button.target=self; button.action=#selector(togglePanel)
         button.image=connected ? connectedIcon : disconnectedIcon

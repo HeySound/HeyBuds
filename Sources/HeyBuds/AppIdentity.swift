@@ -4,7 +4,7 @@ import Foundation
 /// two generations of the app from owning the same earbud control session.
 enum AppIdentity {
     static let name="HeyBuds Classic"
-    static let version="1.0"
+    static let version="1.0.1"
     static let projectURL=URL(string:"https://github.com/HeySound/HeyBuds")!
     static let releasesURL=projectURL
     static let bundleID="local.heybuds.app"

@@ -19,7 +19,7 @@ Keep `AppIdentity.version`, `CFBundleShortVersionString` in `scripts/build.sh` a
 
 The Classic installer is `dist/HeyBudsClassic-universal.dmg`. Audit both slices of the executable, embedded framework and helpers. Test startup, reopening, Bluetooth, existing settings and updates on Intel and Apple silicon Macs running the target systems. Rosetta can check the Intel binaries during development. It cannot establish compatibility on Intel hardware.
 
-Use `classic-v1.0` for the Classic 1.0 source tag. A shared release can host the installer under the modern release tag. For runtime checks set `release_tag` to the GitHub release containing the installer and `source_tag` to the corresponding Classic source tag. Keep the modern edition as GitHub Latest.
+Use `classic-v1.0.1` as the source tag and `release_tag` for Classic 1.0.1 (build 33). Upload only `HeyBudsClassic-universal.dmg` with `--latest=false`. Keep HeyBuds 2.0.3 as GitHub Latest. Preserve the original Classic 1.0 download on `v2.0` and its `classic-v1.0` source tag. To verify that historical release, set `release_tag=v2.0` and `source_tag=classic-v1.0`.
 
 Prepare the shared signed feed on `main` using the audited, unchanged DMG. The feed in this branch is historical. Never publish it to clients. Preserve both editions in the live feed, with a signed payload for each. Restrict Classic to macOS 13.0 through 15.99.99 and builds 32–999. The modern edition starts at build 1000 and macOS 26, with an arm64 hardware requirement for Apple silicon builds. Verify that Apple silicon users can upgrade from Classic after an OS upgrade and that Intel Macs cannot receive arm64-only releases.
 

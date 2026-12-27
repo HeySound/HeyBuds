@@ -1,5 +1,11 @@
 # Changelog
 
+## HeyBuds Classic 1.0.1 · build 33 — 2026-12-27
+
+- 菜单栏里的耳机和充电盒图标稍大了一些。显示或隐藏电量时，图标都保持上下居中。
+
+- The earbud and charging case icons are slightly larger and stay vertically centered in the menu bar with or without the battery percentage.
+
 ## HeyBuds Classic 1.0 · build 32 — 2026-12-27
 
 - macOS 13–15 的经典版更名为 HeyBuds Classic。Apple Silicon 和 Intel Mac 共用一个安装包，保留原有设置和应用内更新。

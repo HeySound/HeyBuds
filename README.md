@@ -16,9 +16,11 @@
 
 ## 下载
 
-**[下载 HeyBuds Classic 1.0](https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · Apple Silicon 与 Intel 共用一个安装包。安装时保留原文件名 `HeyBuds.app`，已有偏好和应用内更新可继续使用。
+**[下载 HeyBuds Classic 1.0.1](https://github.com/HeySound/HeyBuds/releases/download/classic-v1.0.1/HeyBudsClassic-universal.dmg)** · macOS 13–15 · Apple Silicon 与 Intel 共用一个安装包。安装时保留原文件名 `HeyBuds.app`，已有偏好和应用内更新可继续使用。
 
-[各产品正式版下载](https://github.com/HeySound/HeyBuds/blob/main/README.md) · [旧版 HeyBuds 0.6.8 · Build 31（Apple Silicon）](https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
+[HeyBuds 2.0.3](https://github.com/HeySound/HeyBuds/releases/tag/v2.0.3) · macOS 26+ · Apple Silicon
+
+[各产品正式版下载](https://github.com/HeySound/HeyBuds/blob/main/README.md) · [HeyBuds Classic 1.0](https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg) · [旧版 HeyBuds 0.6.8 · Build 31（Apple Silicon）](https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 
 <table>
   <tr><th>未连接</th><th>连接弹窗</th></tr>

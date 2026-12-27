@@ -59,7 +59,7 @@ jobs:
               systems &= supported('HEAD')
           assert systems, 'No matching runtime in the matrix'
           matrix = [{'major': n, 'cpu': 'arm64', 'runner': 'xcode-27' if n == 27 else f'macos-{n}'} for n in sorted(systems)]
-          if tag == 'classic-v1.0' and 15 in systems:
+          if tag in ('classic-v1.0', 'classic-v1.0.1') and 15 in systems:
               matrix.append({'major': 15, 'cpu': 'x86_64', 'runner': 'macos-15-intel'})
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('matrix=' + json.dumps(matrix), 'revision=' + revision, sep='\n', file=output)
@@ -219,6 +219,15 @@ jobs:
                   with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
                       print(f"macOS {system} {kind}: {json.loads(record)}", file=summary)
           PY
+      - name: Check menu bar icon alignment with and without battery text
+        env:
+          MAJOR: ${{ matrix.major }}
+        run: |
+          icon="$RUNNER_TEMP/snapshot/Sources/HeyBuds/MenuBarIcon.swift"
+          if [[ ! -f "$icon" ]]; then exit 0; fi
+          swiftc -parse-as-library -target "$(uname -m)-apple-macosx$MAJOR.0" \
+            "$icon" scripts/test-menu-icon.swift -o "$RUNNER_TEMP/test-menu-icon"
+          "$RUNNER_TEMP/test-menu-icon"
       - name: Check the native Bluetooth button and device menu on this system
         env:
           REVISION: ${{ needs.systems.outputs.revision }}
@@ -275,43 +284,48 @@ jobs:
                       subprocess.run([temp / "test-menu-launch", helper / f"{name} Helper.app", volume / "HeyBuds.app"], check=True)
           PY
       - if: ${{ inputs.release_tag && inputs.check_update_from }}
-        name: Download the previous client
+        name: Download previous clients for the current system
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ inputs.check_update_from }}
+          EXPECTED: ${{ inputs.release_tag }}
           MAJOR: ${{ matrix.major }}
         run: |
-          gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
-          if [[ "$MAJOR" -ge 26 ]]; then
-            gh release download --pattern HeyBudsClassic-universal.dmg --dir "$RUNNER_TEMP/previous" -- v2.0
-            if [[ "$PREVIOUS" == v2.0 ]]; then
-              gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/pre-transfer" -- v1.4.2
-            fi
-          fi
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
+          from release_images import CLASSIC, CLASSIC_TAG, MODERN
+          previous = [os.environ["PREVIOUS"]]
+          if os.environ["EXPECTED"] == CLASSIC_TAG:
+              previous.extend(["0.6.9", "classic-v1.0"])
+          elif int(os.environ["MAJOR"]) >= 26:
+              previous.extend(["v1.4.2", "classic-v1.0", CLASSIC_TAG])
+          for tag in dict.fromkeys(previous):
+              if not re.fullmatch(r"(?:classic-)?v?\d+(?:\.\d+)+(?:-build\d+)?", tag):
+                  raise ValueError("Invalid previous tag")
+              directory = Path(os.environ["RUNNER_TEMP"]) / "previous" / tag
+              image = CLASSIC if tag.startswith("classic-v") else MODERN
+              release = "v2.0" if tag == "classic-v1.0" else tag
+              subprocess.run(["gh", "release", "download", "--pattern", image, "--dir", directory, "--", release], check=True)
+              if not (directory / image).is_file():
+                  raise FileNotFoundError(directory / image)
+          PY
       - if: ${{ inputs.release_tag && inputs.check_update_from }}
-        name: Check the exact build offered to the previous client
-        env:
-          PREVIOUS: ${{ inputs.check_update_from }}
-          EXPECTED: ${{ inputs.release_tag }}
-        run: |
-          image=HeyBuds-arm64.dmg
-          if [[ "$EXPECTED" == classic-v1.0 ]]; then image=HeyBudsClassic-universal.dmg; fi
-          python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED" \
-            "$RUNNER_TEMP/package/dist/$image" "$PREVIOUS"
-      - if: ${{ inputs.release_tag && inputs.check_update_from && matrix.major >= 26 }}
-        name: Check the Classic upgrade after macOS moves to 26 or later
+        name: Check the exact build offered to each previous client
         env:
           EXPECTED: ${{ inputs.release_tag }}
+          MAJOR: ${{ matrix.major }}
         run: |
-          previous="$RUNNER_TEMP/previous/HeyBudsClassic-universal.dmg"
           dist="$RUNNER_TEMP/package/dist"
-          key=$(PYTHONPATH=scripts python3 -c 'from pathlib import Path; from release_images import build_info; print(build_info(Path("."))["SUPublicEDKey"])')
-          swift scripts/verify-update.swift "$dist/live-appcast.xml" "$previous" "$key" build:32
-          python3 scripts/test-update-route.py "$previous" "$EXPECTED" "$dist/HeyBuds-arm64.dmg" classic-v1.0
-      - if: ${{ inputs.release_tag && inputs.check_update_from == 'v2.0' && matrix.major >= 26 }}
-        name: Check the original feed URL with the last pre-transfer client
-        env:
-          EXPECTED: ${{ inputs.release_tag }}
-        run: |
-          python3 scripts/test-update-route.py "$RUNNER_TEMP/pre-transfer/HeyBuds-arm64.dmg" "$EXPECTED" \
-            "$RUNNER_TEMP/package/dist/HeyBuds-arm64.dmg" v1.4.2
+          image=HeyBuds-arm64.dmg
+          if [[ "$EXPECTED" == classic-v* ]]; then image=HeyBudsClassic-universal.dmg; fi
+          if [[ "$MAJOR" -ge 26 ]]; then
+            key=$(PYTHONPATH=scripts python3 -c 'from pathlib import Path; from release_images import build_info; print(build_info(Path("."))["SUPublicEDKey"])')
+            swift scripts/verify-update.swift "$dist/live-appcast.xml" \
+              "$RUNNER_TEMP/previous/classic-v1.0.1/HeyBudsClassic-universal.dmg" "$key" build:33
+          fi
+          for previous in "$RUNNER_TEMP"/previous/*/*.dmg; do
+            tag=$(basename "$(dirname "$previous")")
+            echo "Checking $tag → $EXPECTED"
+            python3 scripts/test-update-route.py "$previous" "$EXPECTED" "$dist/$image" "$tag"
+          done

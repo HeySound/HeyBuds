@@ -8,7 +8,7 @@ import sys
 import tempfile
 import uuid
 from disk_image import mounted
-from release_images import release_owner
+from release_images import CLASSIC_TAG, release_owner
 
 def checked_info(volume):
     app = volume / 'HeyBuds.app'
@@ -18,6 +18,9 @@ def checked_info(volume):
         raise ValueError('Unexpected update application')
     return info
 
+
+if not __debug__:
+    raise RuntimeError('Run the update check with Python assertions enabled')
 
 source = Path(__file__).with_suffix('.swift')
 candidate = None
@@ -42,11 +45,17 @@ with tempfile.TemporaryDirectory(prefix='HeyBuds-update-check-') as scratch, mou
     if len(sys.argv) > 4:
         tag = sys.argv[4]
         version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
-        if tag == 'classic-v1.0':
-            assert (version, build) == ('1.0', '32')
+        releases = {
+            'classic-v1.0': ('1.0', '32'),
+            CLASSIC_TAG: ('1.0.1', '33'),
+            '0.6.9': ('0.6.8', '31'),
+            'v1.4.2': ('1.4.2', '1402'),
+            'v2.0.2': ('2.0.2', '2002'),
+        }
+        if tag in releases:
+            assert (version, build) == releases[tag]
         else:
-            assert tag.lstrip('v') in {version, f'{version}-build{build}'} or (
-                tag == '0.6.9' and (version, build) == ('0.6.8', '31'))
+            assert tag.lstrip('v') in {version, f'{version}-build{build}'}
     assert info['SURequireSignedFeed'] and info['SUVerifyUpdateBeforeExtraction']
     info['CFBundleIdentifier'] = 'org.heybuds.update-check.' + uuid.uuid4().hex
     (contents / 'Info.plist').write_bytes(plistlib.dumps(info))

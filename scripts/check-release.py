@@ -7,8 +7,8 @@ import re
 import subprocess
 import sys
 from urllib.parse import quote
-from release_images import (BUDS_IMAGES, CLASSIC, MODERN, RELEASES, build_info, bundled_helper,
-                            verify_modern_notes, verify_notes)
+from release_images import (BUDS_IMAGES, CLASSIC, CLASSIC_TAG, CLASSIC_URL, MODERN, RELEASES,
+                            build_info, bundled_helper, verify_classic_notes, verify_modern_notes, verify_notes)
 
 
 def asset_bytes(endpoint, asset, image):
@@ -33,7 +33,7 @@ def main(tag, snapshot, dist):
     classic = tag == 'classic-v1.0'
     if classic:
         tag = 'v2.0'
-    if not re.fullmatch(r'(?:0\.6\.9|v\d+(?:\.\d+)+(?:-build\d+)?)', tag):
+    if tag != CLASSIC_TAG and not re.fullmatch(r'(?:0\.6\.9|v\d+(?:\.\d+)+(?:-build\d+)?)', tag):
         raise ValueError('Invalid release tag')
     endpoint = 'repos/{owner}/{repo}/releases'
     release = json.loads(subprocess.check_output(['gh', 'api', endpoint + '/tags/' + quote(tag, safe='')]))
@@ -46,6 +46,13 @@ def main(tag, snapshot, dist):
         if sorted(item['name'] for item in release['assets']) != sorted(BUDS_IMAGES):
             raise ValueError('Release assets differ from the v2.0 product set')
         names = [CLASSIC] if classic else BUDS_IMAGES
+    elif tag == CLASSIC_TAG:
+        verify_classic_notes(release['body'], tag)
+        names = [CLASSIC]
+        if [item['name'] for item in release['assets']] != names:
+            raise ValueError('A standalone Classic release must contain only its universal disk image')
+        if release['assets'][0]['browser_download_url'] != CLASSIC_URL:
+            raise ValueError('Unexpected Classic download URL')
     elif int(info['CFBundleVersion']) > 2000:
         verify_modern_notes(release['body'], tag, info)
         if [item['name'] for item in release['assets']] != names:

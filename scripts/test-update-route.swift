@@ -25,11 +25,25 @@ final class UpdateRouteCheck: NSObject, NSApplicationDelegate, SPUUpdaterDelegat
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         let input = CommandLine.arguments[1]
-        // The GitHub tag 0.6.9 hosts the unchanged 0.6.8 build 31 archive.
-        let classic = input == "classic-v1.0"
-        let tag = classic ? "v2.0" : (input.hasPrefix("v") || input == "0.6.9" ? input : "v" + input)
-        let release = classic ? "1.0-build32" : (tag == "0.6.9" ? "0.6.8-build31" : String(tag.dropFirst()))
-        let image = classic ? "HeyBudsClassic-universal.dmg" : "HeyBuds-arm64.dmg"
+        let tag: String, release: String
+        switch input {
+        case "classic-v1.0":
+            tag = "v2.0" // The original Classic image shared the modern release.
+            release = "1.0-build32"
+        case "classic-v1.0.1":
+            tag = input
+            release = "1.0.1-build33"
+        case "v2.0.3", "2.0.3":
+            tag = "v2.0.3"
+            release = "2.0.3-build2003"
+        case "0.6.9":
+            tag = input // This tag hosts the unchanged build 31 archive.
+            release = "0.6.8-build31"
+        default:
+            tag = input.hasPrefix("v") ? input : "v" + input
+            release = String(tag.dropFirst())
+        }
+        let image = input.hasPrefix("classic-v") ? "HeyBudsClassic-universal.dmg" : "HeyBuds-arm64.dmg"
         let parts = release.components(separatedBy: "-build")
         let version = parts[0]
         let build = Int(item.versionString) ?? 0

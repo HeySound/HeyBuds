@@ -11,7 +11,7 @@ import re
 import subprocess
 import os
 from disk_image import mounted
-from release_images import build_info, bundled_helper, release_owner
+from release_images import CLASSIC_TAG, build_info, bundled_helper, release_owner
 from source_package import ROOT
 
 def entries(directory):
@@ -254,12 +254,14 @@ def main():
         assert ('HeyBudsSetupVersion' in info) == (int(info['CFBundleVersion']) >= 1400)
         if args.tag:
             version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
-            if args.tag == 'classic-v1.0':
+            if args.tag in ('classic-v1.0', CLASSIC_TAG):
                 from release_images import CLASSIC, inspect
                 classic = inspect(args.images / CLASSIC)
-                assert (version, build, info['LSMinimumSystemVersion']) == ('1.0', '32', '13.0')
+                shared = args.tag == 'classic-v1.0'
+                assert (version, build) == (('1.0', '32') if shared else ('1.0.1', '33'))
+                assert info['LSMinimumSystemVersion'] == '13.0'
                 assert (classic.version, str(classic.build), classic.key) == (version, build, info['SUPublicEDKey'])
-                verify_live_feed(args.images, 'v2.0', info, CLASSIC)
+                verify_live_feed(args.images, 'v2.0' if shared else args.tag, info, CLASSIC)
                 return
             if args.tag == 'v2.0':
                 from release_images import BUDS_IMAGES, CLASSIC, verify_suite

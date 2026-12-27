@@ -12,6 +12,9 @@ RELEASES = 'https://github.com/HeySound/HeyBuds/releases'
 FEED = 'https://raw.githubusercontent.com/HeySound/HeyBuds/main/docs/appcast.xml'
 MODERN = 'HeyBuds-arm64.dmg'
 CLASSIC = 'HeyBudsClassic-universal.dmg'
+CLASSIC_TAG = 'classic-v1.0.1'
+CLASSIC_URL = f'{RELEASES}/download/{CLASSIC_TAG}/{CLASSIC}'
+CLASSIC_MODELS = f'https://github.com/HeySound/HeyBuds/blob/{CLASSIC_TAG}/docs/SUPPORTED_DEVICES.md'
 HELPER = 'HeySoundHelper-arm64.dmg'
 SPEAKER = 'HeySpeaker-arm64.dmg'
 HELPER_PAGE = 'https://github.com/HeySound/HeySound-Helper/releases/latest'
@@ -135,18 +138,31 @@ def verify_suite(directory: Path, names=IMAGES):
     return products
 
 
+def release_links(text: str):
+    return re.findall(r'https://github\.com/[^/\\\s]+/[^/\\\s]+/releases/(?:download/|latest)[^\s)>"\x27]*', text)
+
+
+def verify_classic_notes(text: str, tag: str):
+    if tag != CLASSIC_TAG or 'heysound:' in text or set(release_links(text)) != {CLASSIC_URL}:
+        raise ValueError('Expected only the standalone Classic download and no setup profile')
+
+
 def verify_modern_links(text: str, tag: str, *, readme=False):
-    links = re.findall(r'https://github\.com/[^/\\\s]+/[^/\\\s]+/releases/(?:download/|latest)[^\s)>"\x27]*', text)
+    links = release_links(text)
     modern = f'{RELEASES}/download/{tag}/{MODERN}'
-    classic = BUDS_URL + CLASSIC
+    # Earlier standalone modern releases still reference the shared v2.0 image.
+    historical = tag in ('v2.0.1', 'v2.0.2')
+    classic = BUDS_URL + CLASSIC if historical else CLASSIC_URL
     for link in links:
         if link in (modern, classic, HELPER_PAGE):
             continue
         if re.fullmatch(r'https://github\.com/HeySound/HeySpeaker/releases/(?:latest|download/v[\d.]+/HeySpeaker-arm64\.dmg)', link):
             continue
         raise ValueError(f'Unexpected download URL: {link}')
-    if modern not in links or HELPER_PAGE not in links or (readme and classic not in links):
+    if modern not in links or HELPER_PAGE not in links or ((readme or not historical) and classic not in links):
         raise ValueError('Check the HeyBuds, Classic and independent Helper links')
+    if readme and not historical and CLASSIC_MODELS not in text:
+        raise ValueError('Expected the Classic model list at the matching source tag')
 
 
 def verify_modern_notes(text: str, tag: str, info):
@@ -163,10 +179,13 @@ if __name__ == '__main__':
     parser.add_argument('--notes', type=Path, required=True)
     parser.add_argument('--readme', type=Path, action='append', default=[])
     parser.add_argument('--release-tag')
+    parser.add_argument('--classic-notes', type=Path)
     args = parser.parse_args()
     info = build_info(Path(__file__).resolve().parents[1])
     tag = args.release_tag or 'v' + info['CFBundleShortVersionString']
     verify_modern_notes(args.notes.read_text(encoding='utf-8'), tag, info)
+    if args.classic_notes:
+        verify_classic_notes(args.classic_notes.read_text(encoding='utf-8'), CLASSIC_TAG)
     for path in args.readme:
         verify_modern_links(path.read_text(encoding='utf-8'), tag, readme=True)
     if list(args.directory.glob('*.dmg')) != [args.directory / MODERN]:

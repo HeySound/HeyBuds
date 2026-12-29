@@ -74,7 +74,7 @@ struct NoiseControls: View {
                     .opacity(showsMenu ? 0 : 1)
             }.frame(maxWidth:.infinity).contentShape(Rectangle())
         }
-        .buttonStyle(PanelRowStyle(kind: .listening)).disabled(!enabled)
+        .buttonStyle(PanelRowStyle(kind: .listening))
         .help(group == .off ? L("关闭降噪与通透，音频保持正常播放。","Turns off noise cancellation and transparency. Audio continues playing.") : label)
         .accessibilityLabel(group == .off ? L("关闭降噪","Noise control off") : label)
         .accessibilityValue(waiting ? L("切换中","Switching") : "")
@@ -83,23 +83,25 @@ struct NoiseControls: View {
             if showsMenu {
                 NoiseStrengthMenu(options:choice.levels,selection:selection,enabled:enabled,sessionID:sessionID,onSelect:select)
                     .frame(maxWidth:.infinity).frame(height:16)
-                    .modifier(StrengthHover(enabled:enabled))
+                    .modifier(StrengthHover())
             }
         }
+        // The overlay must inherit the same state when AppKit refreshes
+        // native controls after the panel moves to another screen.
+        .disabled(!enabled)
     }
 }
 
 /// The strength popup is a separate native control over the mode caption.
 /// Keep its highlight local so hovering the popup never suggests a mode change.
 private struct StrengthHover: ViewModifier {
-    let enabled: Bool
     @ViewState private var hovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
-        let active = enabled && isEnabled && hovered
+        let active = isEnabled && hovered
         content.background {
             Capsule().fill(Color.primary.opacity(active ? (contrast == .increased ? 0.10 : 0.06) : 0))
                 .padding(.horizontal, 2).padding(.vertical, -1)

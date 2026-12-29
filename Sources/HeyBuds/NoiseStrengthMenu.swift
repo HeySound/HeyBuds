@@ -39,7 +39,7 @@ struct NoiseStrengthMenu:NSViewRepresentable {
         coordinator.options=options
         coordinator.selection=selection
         coordinator.sessionID=sessionID
-        coordinator.onSelect=onSelect
+        coordinator.onSelect=active ? onSelect : nil
         let title=noiseLabel(selection ?? .smart)
         if button.title != title {
             button.title=title
@@ -75,7 +75,7 @@ struct NoiseStrengthMenu:NSViewRepresentable {
         var selection:NoiseMode?
         var onSelect:((NoiseMode) -> Void)?
         @objc func openMenu(_ button:NSButton) {
-            guard button.isEnabled else { return }
+            guard button.isEnabled, onSelect != nil else { return }
             invalidateMenu()
             let menu=NSMenu(title:L("降噪强度","ANC strength"))
             activeMenu=menu

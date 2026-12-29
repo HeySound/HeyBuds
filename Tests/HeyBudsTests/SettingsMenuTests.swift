@@ -3,6 +3,44 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import HeyBuds
+@testable import HeyBudsProtocol
+
+@Test @MainActor func disabledStrengthMenuStaysInactiveWhenPanelMoves() async throws {
+    _ = NSApplication.shared
+    func controls(enabled: Bool) -> NoiseControls {
+        NoiseControls(options:[NoiseMode.off,.smart,.deep].map { NoiseOption(mode:$0,writeBytes:[]) },
+                      selection:.smart,pending:nil,enabled:enabled) { _ in
+            Issue.record("Changing window position should never select a strength")
+        }
+    }
+    let screen = NSScreen.main?.visibleFrame ?? .zero
+    let panel = NSPanel(contentRect:.init(x:screen.minX+16,y:screen.minY+16,width:330,height:84),
+                        styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    panel.ignoresMouseEvents = true
+    panel.alphaValue = 0.03
+    let host = NSHostingView(rootView:controls(enabled:false))
+    panel.contentView = host
+    panel.order(.below,relativeTo:0)
+    defer { panel.orderOut(nil); panel.contentView = nil }
+    func strength(in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.target is NoiseStrengthMenu.Coordinator { return button }
+        for child in view.subviews {
+            if let found = strength(in:child) { return found }
+        }
+        return nil
+    }
+    host.layoutSubtreeIfNeeded()
+    let button = try #require(strength(in:host))
+    let target = try #require(button.target as? NoiseStrengthMenu.Coordinator)
+    #expect(!button.isEnabled)
+    panel.setFrameOrigin(.init(x:-10000,y:-10000))
+    try await Task.sleep(for:.milliseconds(60))
+    #expect(!button.isEnabled)
+    #expect(target.onSelect == nil)
+    host.rootView = controls(enabled:true)
+    host.layoutSubtreeIfNeeded()
+    #expect(button.isEnabled && target.onSelect != nil)
+}
 
 @Test @MainActor func nativePopupUsesConfirmedValuesAndRetiresStaleActions() throws {
     _ = NSApplication.shared

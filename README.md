@@ -4,6 +4,13 @@
 <p align="center">在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。</p>
 <p align="center"><a href="https://heysound.github.io/">HeySound</a> · <a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
+<details>
+  <summary align="center"><picture><img src="docs/images/HeyBuds-poster.jpg" alt="展开播放 HeyBuds 产品短片（24 秒，中英文）" width="520"></picture></summary>
+
+https://github.com/user-attachments/assets/18fbae05-9c6e-4004-be0d-086c71c22b8d
+
+</details>
+
 ## 下载
 
 <table width="100%">

@@ -4,6 +4,13 @@
 <p align="center">Check batteries, switch noise modes, tune your sound and manage connections from the Mac menu bar.</p>
 <p align="center"><a href="https://heysound.github.io/">HeySound</a> · <a href="README.md">简体中文</a> · <a href="docs/SUPPORTED_DEVICES.md">Supported models</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
+<details>
+  <summary align="center"><picture><img src="docs/images/HeyBuds-poster.jpg" alt="Show the HeyBuds product video (24 seconds, English and Chinese)" width="520"></picture></summary>
+
+https://github.com/user-attachments/assets/18fbae05-9c6e-4004-be0d-086c71c22b8d
+
+</details>
+
 ## Download
 
 <table width="100%">

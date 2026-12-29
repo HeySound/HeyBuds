@@ -1,5 +1,6 @@
 import AppKit
 import IOBluetooth
+import UserNotifications
 import HeyBudsBluetooth
 import HeyBudsProtocol
 
@@ -13,6 +14,10 @@ import HeyBudsProtocol
     package var monitor:BluetoothConnectionMonitor? = BluetoothConnectionMonitor()
     package var observeOutputs:((@escaping () -> Void) -> (() -> Void))? = SystemAudio.observeOutputs
     package var volume=SystemAudio.VolumeService()
+    static func requestNotifications() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])) == true
+    }
+    var authorizeNotifications: () async -> Bool = AppServices.requestNotifications
     var observeListening: HealthCenter.Observe = { route, update in
         let listener = SystemAudio.ListeningObserver(route: route, update: update)
         return { listener.stop() }

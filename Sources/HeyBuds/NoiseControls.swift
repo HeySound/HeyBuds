@@ -51,7 +51,7 @@ struct NoiseControls: View {
                 Image(systemName:noiseSymbol(group)).font(.system(size:22))
                     .symbolEffect(.pulse,isActive:waiting && !reduceMotion)
                     .foregroundStyle(selected ? Color.white : Color.primary)
-                    .frame(width:54,height:54)
+                    .frame(width:PanelRowStyle.listeningDiameter,height:PanelRowStyle.listeningDiameter)
                     .modifier(ListeningSurface(selected:selected,shape:Circle()))
                     .overlay {
                         if selected && withoutColor {
@@ -83,7 +83,27 @@ struct NoiseControls: View {
             if showsMenu {
                 NoiseStrengthMenu(options:choice.levels,selection:selection,enabled:enabled,sessionID:sessionID,onSelect:select)
                     .frame(maxWidth:.infinity).frame(height:16)
+                    .modifier(StrengthHover(enabled:enabled))
             }
         }
+    }
+}
+
+/// The strength popup is a separate native control over the mode caption.
+/// Keep its highlight local so hovering the popup never suggests a mode change.
+private struct StrengthHover: ViewModifier {
+    let enabled: Bool
+    @ViewState private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        let active = enabled && isEnabled && hovered
+        content.background {
+            Capsule().fill(Color.primary.opacity(active ? (contrast == .increased ? 0.10 : 0.06) : 0))
+                .padding(.horizontal, 2).padding(.vertical, -1)
+                .animation(reduceMotion ? nil : .easeOut(duration:0.1), value:active)
+        }.onHover { hovered = $0 }
     }
 }

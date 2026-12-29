@@ -14,7 +14,11 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         if self == .bose,BoseProfile.named(name)?.prefersBLE == true { return ["BLE"] }
         return ["RFCOMM"]
     }
-    public static func normalize(_ name:String) -> String { name.lowercased().replacingOccurrences(of:"+",with:"plus").filter { $0.isLetter || $0.isNumber } }
+    public static func normalize(_ name:String) -> String {
+        let lower = name.lowercased()
+        let expanded = lower.utf8.contains(UInt8(ascii:"+")) ? lower.replacingOccurrences(of:"+",with:"plus") : lower
+        return expanded.filter { $0.isLetter || $0.isNumber }
+    }
     static func nameIndex<Profile>(_ profiles: [Profile], names: (Profile) -> [String]) -> [String: Profile] {
         let entries = profiles.flatMap { profile in
             names(profile).map { (normalize($0), profile) }

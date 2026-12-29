@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1 — 2026-12-30
+
+- 设置、健康和高级功能里的开关和下拉菜单现在可以整行点按。悬停和按下时，操作区域会高亮。降噪模式的按压反馈也更贴合圆形按钮。
+- 切换语言后，“关于”和底部按钮会一起更新。设备拒绝请求、响应超时和回读不一致的提示已补齐中文。
+- 关闭面板后会释放面板的音量监听。关闭自动重连会取消等待中的重试。
+
+- Click anywhere on a switch or menu row in Settings, Health and Advanced Features. Rows highlight on hover and press, and the press effect on noise controls follows the round buttons.
+- About and the footer now switch languages with the rest of Settings. Device rejections, timeouts and mismatched settings now have Chinese messages.
+- Closing the panel releases its volume listener. Turning off automatic reconnection cancels pending retries.
+
 ## 2.0.3 / Classic 1.0.1 — 2026-12-27
 
 - 菜单栏的耳机图标稍大了一些，现在上下居中。无论是否显示电量，图标都会随系统切换深浅色。

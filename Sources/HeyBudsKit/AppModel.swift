@@ -89,7 +89,10 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         didSet { defaults.set(menuBattery,forKey:"menuBattery"); onStatusChange?() }
     }
     package var autoReconnect:Bool {
-        didSet { defaults.set(autoReconnect,forKey:"autoReconnect") }
+        didSet {
+            defaults.set(autoReconnect,forKey:"autoReconnect")
+            if !autoReconnect { cancelRetry(); retry=0 }
+        }
     }
     package var notifyLow:Bool {
         didSet {
@@ -119,6 +122,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     @ObservationIgnored private var stopObservingOutputs:(() -> Void)?
     @ObservationIgnored private var connectionPresence=ConnectionPresence()
     @ObservationIgnored private var retryTask:Task<Void,Never>?
+    @ObservationIgnored private var notificationTask:Task<Void,Never>?
     @ObservationIgnored private var connectionToken=UUID()
     @ObservationIgnored private var operationToken=UUID()
     @ObservationIgnored private var retryToken=UUID()
@@ -149,7 +153,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         visibilityDefaults = role == .helper ? (profileDefaults ?? defaults) : defaults
         recovery = SetupRecovery(defaults: profileDefaults ?? defaults, directory: sharedDirectory)
         let services = services ?? AppServices()
-        health = HealthCenter(defaults: defaults, controller: role == .controller, observe: services.observeListening)
+        health = HealthCenter(defaults: defaults, controller: role == .controller,
+                              authorize: services.authorizeNotifications, observe: services.observeListening)
         handoff = sharedDirectory.map(ControlHandoff.init(directory:))
         self.catalog=catalog;self.defaults=defaults;self.services=services
         localBatteries = LocalBatteryProfiles(defaults: profileDefaults ?? defaults, directory: sharedDirectory)
@@ -327,6 +332,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         scanTask=nil
     }
     private func applyDiscoveredDevices(manualChange:Bool=false) {
+        let previousID=selectedID
         if role == .helper {
             manualIncluded = Set(visibilityDefaults.stringArray(forKey:"manualInclude") ?? [])
             manualExcluded = Set(visibilityDefaults.stringArray(forKey:"manualExclude") ?? [])
@@ -362,7 +368,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             retry=0
             error=nil
         }
-        if candidates != visible { candidates=visible }
+        let devicesChanged = candidates != visible
+        if devicesChanged { candidates=visible }
         if hiddenDevices != hidden { hiddenDevices=hidden }
         if let original = activeCompanion, candidate?.stillMatchesCompanion(original) != true {
             let ambiguous = candidate?.ambiguousBLE == true
@@ -391,15 +398,20 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
         services.monitor?.watch(visible)
         if !ready, !connecting, setupDeviceID == nil, !helperSelectionPinned {
-            let previous = selectedID
-            let connected=knownConnectedDevices
-            if candidate?.audioConnected != true,
-               let next=connected.first(where:{ !$0.systemAudioOnly }) ?? connected.first {
-                selectedID=next.id
-            } else if candidate == nil {
-                selectedID=visible.first?.id
+            if candidate?.audioConnected != true {
+                let connected=knownConnectedDevices
+                if let next=connected.first(where:{ !$0.systemAudioOnly }) ?? connected.first {
+                    selectedID=next.id
+                } else if candidate == nil, selectedID != visible.first?.id {
+                    selectedID=visible.first?.id
+                }
             }
-            if role == .controller, previous != nil, selectedID != previous { error = nil }
+            if selectedID != previousID {
+                // An automatic switch can happen without disconnecting a
+                // control session. Invalidate menus even for identical models.
+                sessionID = UUID()
+                if role == .controller, previousID != nil { error = nil }
+            }
         }
         // A fresh system connection can try again. Repeated route notifications
         // and panel opens while the same audio link is up must not restart the loop.
@@ -408,7 +420,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             error = nil
             retry = 0
         }
-        updateConnectionPresence(announce:!manualChange)
+        updateConnectionPresence(announce:!manualChange, refreshStatus:devicesChanged || previousID != selectedID)
     }
     package func setManualVisibility(_ id:String,visible:Bool) {
         guard discovered.contains(where:{ $0.id == id }), !sleeping, !stopped else { return }
@@ -430,10 +442,10 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package var hasManualVisibility:Bool { !manualIncluded.isEmpty || !manualExcluded.isEmpty }
     package func isManuallyVisible(_ id:String) -> Bool { manualIncluded.contains(id) }
     package func isManuallyHidden(_ id:String) -> Bool { manualExcluded.contains(id) }
-    private func updateConnectionPresence(announce:Bool=true) {
+    private func updateConnectionPresence(announce:Bool=true, refreshStatus:Bool=true) {
         syncHealth()
         let changes=connectionPresence.update(knownConnectedDevices.map(tipDevice))
-        onStatusChange?()
+        if refreshStatus || !changes.added.isEmpty || !changes.removed.isEmpty { onStatusChange?() }
         guard announce, !sleeping, !stopped else { return }
         for device in changes.removed where device.systemAudioOnly { onDeviceDisconnected?(device) }
         for device in changes.added { onDeviceConnected?(device) }
@@ -609,10 +621,24 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             self.scheduleReconnect()
         }
     }
+    static func deviceMessage(_ error: Error, language: String) -> String {
+        guard language != "en", let issue = error as? ProtocolError else { return error.localizedDescription }
+        switch issue {
+        case .invalidPayload: return "设备返回的数据格式不正确"
+        case .unsupported: return "此设备暂不支持该功能"
+        case .rejected(let code): return String(format:"设备拒绝了请求（0x%02X）",code)
+        case .timeout(let command): return String(format:"等待设备响应超时（0x%04X）",command)
+        case .disconnected: return "控制通道已断开"
+        case .readbackMismatch: return "设备返回的设置与所选值不一致"
+        }
+    }
     /// Connection errors are matched by type, not by their English text, so the
     /// guidance can be reworded or translated without changing detection.
     package static func connectionFailureMessage(kind:String,error:Error) -> String {
-        guard let failure=error as? TransportFailure else { return "\(kind): \(error.localizedDescription)" }
+        guard let failure=error as? TransportFailure else {
+            let language = UserDefaults.standard.string(forKey:"language") ?? "zh"
+            return "\(kind): \(deviceMessage(error,language:language))"
+        }
         switch failure {
         case .ambiguousPeer:
             return L("有多个蓝牙设备与这款耳机匹配，已暂停控制。请区分设备后重试。",
@@ -637,10 +663,12 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         let delay=min(60,pow(2,Double(min(retry,6))))
         let token=UUID(),connection=connectionToken,device=selectedID
         retryToken=token
-        retryTask=Task { [weak self] in
-            guard let self else { return }
-            do { try await self.services.delay(.seconds(delay)) } catch { return }
-            guard !Task.isCancelled,self.retryToken == token else { return }
+        retryTask=Task { [weak self, wait=services.delay] in
+            do { try await wait(.seconds(delay)) } catch {
+                if self?.retryToken == token { self?.retryTask=nil }
+                return
+            }
+            guard let self,!Task.isCancelled,self.retryToken == token else { return }
             let scanned=await self.rescan()
             guard !Task.isCancelled,self.retryToken == token else { return }
             self.retryTask=nil
@@ -687,6 +715,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         guard sleeping, !stopped else { return }
         sleeping=false; phase="idle"
         updateHandoff()
+        onStatusChange?()
         // Respect a manual disconnect that happened before sleep.
         if !suspendedBeforeSleep { manualDisconnect=false }
         let token=connectionToken
@@ -698,6 +727,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     }
     package func stop() {
         stopped=true
+        interactive=false
+        notificationTask?.cancel(); notificationTask=nil
         syncHealth()
         handoff?.stopObserving()
         startupTask?.cancel(); startupTask=nil
@@ -742,6 +773,9 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         pausedSelection = nil
         resumeControls = nil
         pausedForSetup = false
+        // An unchanged inventory no longer forces a refresh. Remove the
+        // setup status even when there is no connection to resume.
+        onStatusChange?()
         if changedForSelected, activeLocal != nil {
             disconnect(audio: false)
             manualDisconnect = false
@@ -1060,7 +1094,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                 if case .noise = kind, let hint=self.noiseWearHint(for:error) {
                     self.noiseControlHint=hint
                 } else {
-                    self.error=L("操作未确认：","Operation unconfirmed: ")+error.localizedDescription
+                    self.error=L("操作未确认：","Operation unconfirmed: ")+Self.deviceMessage(error,language:self.language)
                 }
             }
         }
@@ -1077,12 +1111,20 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     }
     package func canWrite(_ command:UInt16, reading:UInt16?=nil) -> Bool { !operationBusy && session?.canWrite(command,reading:reading) == true }
     package func setNotifications(_ enabled:Bool) {
-        if !enabled { notifyLow=false; return }
-        UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound]) { [weak self] allowed,_ in
-            Task { @MainActor in
-                self?.notifyLow=allowed
-                if !allowed { self?.error=L("通知未获授权，可在系统设置中开启。","Notifications are disabled in System Settings.") }
-            }
+        guard !stopped else { return }
+        if !enabled {
+            notificationTask?.cancel(); notificationTask=nil
+            notifyLow=false
+            return
+        }
+        guard notificationTask == nil else { return }
+        notificationTask=Task { [weak self, authorize=services.authorizeNotifications] in
+            guard !Task.isCancelled else { return }
+            let allowed=await authorize()
+            guard let self, !Task.isCancelled else { return }
+            self.notificationTask=nil
+            self.notifyLow=allowed
+            if !allowed { self.error=L("通知未获授权，可在系统设置中开启。","Notifications are disabled in System Settings.") }
         }
     }
     // Recheck the earliest expiration without polling or asking the device for data.

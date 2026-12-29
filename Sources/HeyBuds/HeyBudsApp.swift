@@ -112,7 +112,11 @@ import HeyBudsBluetooth
             } else {
                 window.contentViewController=NSHostingController(rootView:PanelView(app:model,onHeightChange: { [weak window] height in
                     window?.setContentSize(NSSize(width:360,height:height))
-                }))
+                }).onAppear { [weak self] in self?.model.interactive=true }
+                    .onDisappear { [weak self] in
+                        guard let self else { return }
+                        self.model.interactive=self.popover.isShown
+                    })
             }
             previewWindow=window; window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true)
         }

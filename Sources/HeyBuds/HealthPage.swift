@@ -62,7 +62,7 @@ struct HealthPage: View {
     }
     private func alertOption(_ path: WritableKeyPath<HealthOptions, Bool>) -> Binding<Bool> {
         Binding(get: { health.options[keyPath: path] }, set: { value in
-            Task { await health.setAlert(path, enabled: value) }
+            health.setAlert(path, enabled: value)
         })
     }
     private func note(_ text: String) -> some View {
@@ -80,15 +80,8 @@ struct HealthPage: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func row<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-            Spacer(minLength: 0)
-            control()
-        }.frame(minHeight: 24)
-    }
     private func toggle(_ title: String, isOn: Binding<Bool>) -> some View {
-        row(title) { Toggle(title, isOn: isOn).labelsHidden().fixedSize() }
+        SettingsSwitchRow(title: title, height: 24, isOn: isOn)
     }
     private var listening: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -112,21 +105,17 @@ struct HealthPage: View {
                 Divider()
                 toggle(L("连续听音提醒","Break reminders"), isOn: alertOption(\.breaks))
                 if health.options.breaks {
-                    let title = L("提醒间隔","Interval")
-                    row(title) {
-                        SettingsMenu(title: title, choices: [30, 45, 60, 90].map { .init($0, L("\($0) 分钟","\($0) min")) },
-                                     selection: option(\.interval)).frame(width: 114)
-                    }
+                    SettingsPickerRow(title: L("提醒间隔","Interval"), height: 24, width: 114,
+                                      sessionID: app.sessionID, selection: option(\.interval),
+                                      choices: [30, 45, 60, 90].map { .init($0, L("\($0) 分钟","\($0) min")) })
                 }
                 if health.volume != nil {
                     Divider()
                     toggle(L("高音量提醒","Volume alerts"), isOn: alertOption(\.highVolume))
                     if health.options.highVolume {
-                        let title = L("音量阈值","Volume threshold")
-                        row(title) {
-                            SettingsMenu(title: title, choices: [60, 70, 80, 90].map { .init($0, "\($0)%") },
-                                         selection: option(\.threshold)).frame(width: 114)
-                        }
+                        SettingsPickerRow(title: L("音量阈值","Volume threshold"), height: 24, width: 114,
+                                          sessionID: app.sessionID, selection: option(\.threshold),
+                                          choices: [60, 70, 80, 90].map { .init($0, "\($0)%") })
                     }
                 }
                 if health.denied { note(L("请在系统设置中允许 HeyBuds 发送通知。","Allow HeyBuds notifications in System Settings.")) }

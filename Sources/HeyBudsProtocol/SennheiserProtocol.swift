@@ -41,12 +41,12 @@ public enum SennheiserProfile:String,CaseIterable,Sendable {
     case momentum4="M4AEBT",momentum5="M5AEBT"
     public static let service="A2129FF3-081B-4C45-8AFE-469D9C4842EC"
     public var modelID:String { self == .momentum4 ? "sennheiser:momentum4" : "sennheiser:momentum5" }
+    private static let profilesByName = EarbudFamily.nameIndex(allCases) { profile in
+        let model = profile == .momentum4 ? "MOMENTUM 4" : "MOMENTUM 5"
+        return [model, model+" Wireless", "Sennheiser "+model, "Sennheiser "+model+" Wireless", profile.rawValue]
+    }
     public static func named(_ name:String) -> Self? {
-        let n=EarbudFamily.normalize(name)
-        return allCases.first { p in
-            let digit=p == .momentum4 ? "4" : "5"
-            return ["MOMENTUM "+digit,"MOMENTUM "+digit+" Wireless","Sennheiser MOMENTUM "+digit,"Sennheiser MOMENTUM "+digit+" Wireless",p.rawValue].contains { EarbudFamily.normalize($0) == n }
-        }
+        profilesByName[EarbudFamily.normalize(name)]
     }
     public func matchesIdentity(_ payload:[UInt8]) -> Bool {
         guard let text=Self.text(payload,limit:128) else { return false }

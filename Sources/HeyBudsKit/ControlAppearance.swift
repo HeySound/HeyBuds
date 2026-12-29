@@ -42,7 +42,8 @@ package struct BluetoothStatusButton: View {
 /// Every custom row uses the same transient feedback. Only values confirmed
 /// by the model may draw a persistent selection.
 package struct PanelRowStyle: ButtonStyle {
-    package enum Kind { case row, compact, listening }
+    package enum Kind: Equatable { case row, compact, listening, control(hovered: Bool) }
+    package static let listeningDiameter: CGFloat = 54
     private let radius: CGFloat
     private let selected: Bool
     private let kind: Kind
@@ -69,29 +70,35 @@ package struct PanelRowStyle: ButtonStyle {
         let selected: Bool
         let kind: Kind
         let enabled, pressed, reduceMotion, increasedContrast: Bool
-        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
         private typealias HoverState = SwiftUI.State<Bool>
         @HoverState private var hovering = false
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             let down = enabled && pressed
-            let over = enabled && hovering
-            let feedback = down ? 0.13 : over ? 0.06 : 0
-            let scale: CGFloat = kind == .row ? 0.985 : 0.96
+            let isControl = if case .control = kind { true } else { false }
+            let over = enabled && (hovering || kind == .control(hovered: true))
+            let feedback = down ? (increasedContrast ? 0.20 : 0.13) : over ? (increasedContrast ? 0.10 : 0.06) : 0
+            let scale: CGFloat = isControl ? 1 : kind == .row ? 0.99 : 0.96
             label
-                .contentShape(Rectangle())
                 .background(Color.accentColor.opacity(selected ? (increasedContrast ? 0.19 : 0.105) : 0), in: shape)
-                .overlay {
-                    if kind != .listening || reduceTransparency {
+                .overlay(alignment: .top) {
+                    if kind == .listening {
+                        // Keep the hit area as wide as the caption, but follow the
+                        // round key in both glass and opaque appearances.
+                        Circle().fill(Color.primary.opacity(feedback))
+                            .frame(width: PanelRowStyle.listeningDiameter, height: PanelRowStyle.listeningDiameter)
+                            .allowsHitTesting(false)
+                    } else {
                         shape.fill(Color.primary.opacity(feedback)).allowsHitTesting(false)
                     }
                     if selected && increasedContrast {
                         shape.strokeBorder(Color.accentColor, lineWidth: 1).allowsHitTesting(false)
                     }
                 }
-                .opacity(enabled ? (down ? 0.77 : 1) : selected ? 0.92 : 0.58)
+                .opacity(enabled ? (down && !isControl ? 0.84 : 1) : selected ? 0.92 : 0.58)
                 .scaleEffect(down && !reduceMotion ? scale : 1)
+                .contentShape(Rectangle())
                 .onHover { hovering = $0 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: over)
                 .animation(reduceMotion || down ? nil : .easeOut(duration: 0.12), value: down)

@@ -8,6 +8,7 @@ import HeyBudsProtocol
 struct OutputVolumeView:View {
     let route:BluetoothAudioRoute?
     let service:SystemAudio.VolumeService
+    var observing=true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var sample:(route:BluetoothAudioRoute,level:SystemAudio.Level)?
     var body:some View {
@@ -19,7 +20,7 @@ struct OutputVolumeView:View {
                 let level=sample.level
                 Slider(value:Binding(get:{ Double(level.value) },set:{ value in
                     self.sample=service.set(Float(value),route).map { (route,$0) }
-                }),in:0...1).disabled(!level.writable)
+                }),in:0...1).disabled(!observing || !level.writable)
                     .accessibilityLabel(L("耳机音量","Headphone volume"))
                 Text(level.value,format:.percent.precision(.fractionLength(0)))
                     .monospacedDigit().frame(width:40,alignment:.trailing)
@@ -31,9 +32,11 @@ struct OutputVolumeView:View {
                 Spacer()
             }
         }.font(.system(size:12)).frame(height:22)
-        .task(id:route) {
-            sample=nil
-            guard let route else { return }
+        .task(id:observing ? route : nil) {
+            // Keep the last frame while closing to avoid a flash of the
+            // unavailable label. Never reuse a level for a different route.
+            if sample?.route != route { sample=nil }
+            guard observing, let route else { return }
             for await _ in service.changes(route) {
                 guard !Task.isCancelled else { return }
                 let level=service.level(route)

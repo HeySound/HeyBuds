@@ -5,6 +5,7 @@ import HeyBudsBluetooth
 package struct ConnectionPresence {
     private var previous:[DeviceCandidate]=[]
     mutating func update(_ devices:[DeviceCandidate]) -> (added:[DeviceCandidate],removed:[DeviceCandidate]) {
+        guard previous != devices else { return ([],[]) }
         let before=Set(previous.map(\.id)), after=Set(devices.map(\.id))
         let removed=previous.filter { !after.contains($0.id) }
         previous=devices

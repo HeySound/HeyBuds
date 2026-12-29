@@ -122,10 +122,14 @@ case .cmfHeadphonePro: return ["CMF Headphone Pro"]
         case .cmfBudsPro2: return ["CMF Buds Pro 2", "CMF Buds Pro2"]
         }
     }
+    // Punctuation is significant for these aliases. Keep exact case-folded
+    // matching instead of applying the general product-name normalization.
+    private static let profilesByName = Dictionary(
+        allCases.flatMap { profile in profile.aliases.map { ($0.lowercased(), profile) } },
+        uniquingKeysWith: { first, _ in first })
     public static func named(_ name: String) -> Self? { matching(name: name) }
     public static func matching(name: String) -> Self? {
-        let candidate = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return allCases.first { $0.aliases.contains { $0.lowercased() == candidate } }
+        profilesByName[name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]
     }
 
     /// Fixed receive policy, never a trial of both CRC regions. B170's full-frame

@@ -4,7 +4,7 @@
 
 ## HeySound Helper
 
-新建耳机适配请使用明确支持 HeyBuds 2.0.3 的助手版本。Helper 1.0 仅支持 HeyBuds 2.0，已保存的配置仍可继续使用。[查看助手版本说明](https://github.com/HeySound/HeySound-Helper/releases/latest)
+新建耳机适配请使用明确支持 HeyBuds 2.1 的助手版本。Helper 1.0 仅支持 HeyBuds 2.0，已保存的配置仍可继续使用。[查看助手版本说明](https://github.com/HeySound/HeySound-Helper/releases/latest)
 
 在 Apple Silicon Mac 上使用 macOS 26 或更高版本。日常控制耳机只需 HeyBuds，控制音箱可安装 HeySpeaker。打开 [下载区](../README.md#下载) 或在 HeyBuds 设置中点「为我的设备适配…」获取独立助手。已保存的耳机配置可以继续使用。
 
@@ -78,7 +78,7 @@ ruby ~/Downloads/heybuds-adapt.rb
 
 ### HeySound Helper
 
-To set up new headphones, use a Helper release that lists support for HeyBuds 2.0.3. Helper 1.0 only supports HeyBuds 2.0. Saved profiles still work. [Check Helper releases](https://github.com/HeySound/HeySound-Helper/releases/latest)
+To set up new headphones, use a Helper release that lists support for HeyBuds 2.1. Helper 1.0 only supports HeyBuds 2.0. Saved profiles still work. [Check Helper releases](https://github.com/HeySound/HeySound-Helper/releases/latest)
 
 Use an Apple silicon Mac running macOS 26 or later. Get the optional Helper from the [downloads section](../README_EN.md#download) or choose **Set up my device…** in HeyBuds settings. Existing headphone profiles remain available.
 

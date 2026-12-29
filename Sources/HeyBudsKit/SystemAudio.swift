@@ -64,13 +64,8 @@ package enum SystemAudio {
         return nil
     }
     private static func outputs() -> [Output]? {
-        var list=property(kAudioHardwarePropertyDevices), size:UInt32=0
-        guard AudioObjectGetPropertyDataSize(system,&list,0,nil,&size) == noErr else { return nil }
-        if size == 0 { return [] }
-        var ids=[AudioDeviceID](repeating:0,count:Int(size)/MemoryLayout<AudioDeviceID>.size)
-        let status=ids.withUnsafeMutableBytes { AudioObjectGetPropertyData(system,&list,0,nil,&size,$0.baseAddress!) }
-        guard status == noErr else { return nil }
-        return ids.prefix(Int(size)/MemoryLayout<AudioDeviceID>.size).compactMap { id in
+        guard let ids = objectIDs(system,property(kAudioHardwarePropertyDevices)) else { return nil }
+        return ids.compactMap { id in
             guard isBluetoothOutput(id), let uid=string(id,kAudioDevicePropertyDeviceUID),
                   let name=string(id,kAudioObjectPropertyName) else { return nil }
             let address=bluetoothAddress(in:uid) ?? string(id,kAudioObjectPropertySerialNumber).flatMap(bluetoothAddress)
@@ -194,13 +189,20 @@ package enum SystemAudio {
 }
 
 extension SystemAudio {
-    private static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
+    /// A failed or incomplete HAL read is different from a successful empty list.
+    /// Inventory keeps its last snapshot if the device list changed during a read.
+    private static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID]? {
         var p = address, size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(object, &p, 0, nil, &size) == noErr, size > 0,
-              size % UInt32(MemoryLayout<AudioObjectID>.stride) == 0 else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.stride)
+        let stride = UInt32(MemoryLayout<AudioObjectID>.stride)
+        guard AudioObjectGetPropertyDataSize(object, &p, 0, nil, &size) == noErr,
+              size % stride == 0 else { return nil }
+        if size == 0 { return [] }
+        let capacity = size
+        var ids = [AudioObjectID](repeating: 0, count: Int(size / stride))
         let result = ids.withUnsafeMutableBytes { AudioObjectGetPropertyData(object, &p, 0, nil, &size, $0.baseAddress!) }
-        return result == noErr ? Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.stride)) : []
+        guard result == noErr, size <= capacity, size % stride == 0 else { return nil }
+        if size < capacity { ids.removeLast(Int((capacity - size) / stride)) }
+        return ids
     }
 
     /// Observe active output streams, never capture their samples, names or process IDs.
@@ -235,6 +237,7 @@ extension SystemAudio {
             guard !stopped else { return }
             let id = route.objectID
             guard string(id, kAudioDevicePropertyDeviceUID) == route.uid, isBluetoothOutput(id) else {
+                removeClients()
                 update(false, nil)
                 return
             }
@@ -242,7 +245,7 @@ extension SystemAudio {
             let running = property(kAudioProcessPropertyIsRunningOutput)
             // Keep only the route listeners when the device is idle.
             let idle = read(id, property(kAudioDevicePropertyDeviceIsRunningSomewhere), initial: UInt32(0)) == 0
-            let current = idle ? [] : Set(objectIDs(system, property(kAudioHardwarePropertyProcessObjectList)))
+            let current = idle ? [] : Set(objectIDs(system, property(kAudioHardwarePropertyProcessObjectList)) ?? [])
             for old in Set(clients.keys).subtracting(current) { clients.removeValue(forKey: old)?() }
             for process in current where clients[process] == nil {
                 let changed: () -> Void = { [weak self] in self?.schedule() }
@@ -253,16 +256,20 @@ extension SystemAudio {
             let volume = level(route)?.value
             let muted = read(id, property(kAudioDevicePropertyMute, output: true), initial: UInt32(0)) == 1
             let active = !muted && volume != 0 && current.contains { process in
-                read(process, running, initial: UInt32(0)) == 1 && objectIDs(process, devices).contains(id)
+                read(process, running, initial: UInt32(0)) == 1 && objectIDs(process, devices)?.contains(id) == true
             }
             update(active, volume)
         }
+        private func removeClients() {
+            clients.values.forEach { $0() }
+            clients.removeAll()
+        }
         func stop() {
+            guard !stopped else { return }
             stopped = true
             cancellations.forEach { $0() }
-            clients.values.forEach { $0() }
             cancellations.removeAll()
-            clients.removeAll()
+            removeClients()
         }
     }
 }

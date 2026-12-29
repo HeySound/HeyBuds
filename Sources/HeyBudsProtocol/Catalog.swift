@@ -138,6 +138,7 @@ public struct ModelCatalog: Sendable {
         let name: String
         let aliases: [String]
         let tokens: Set<String>
+        func matches(_ base: String) -> Bool { name == base || aliases.contains(base) }
     }
     private let fallbackNames: [NameMatch]
     public init() throws {
@@ -244,10 +245,10 @@ public struct ModelCatalog: Sendable {
             switch match.model.family {
             case .vivo:
                 if match.name.hasPrefix("vivotws5") {
-                    return ([match.name]+match.aliases).contains(baseName)
+                    return match.matches(baseName)
                 }
                 return !tokens.isDisjoint(with:match.tokens) || normalized.contains(match.name)
-            case .huawei: return !match.model.id.hasPrefix("honor:") && ([match.name]+match.aliases).contains(baseName)
+            case .huawei: return !match.model.id.hasPrefix("honor:") && match.matches(baseName)
             case .edifier:
                 if normalized.contains("w200bt") { return match.name == "w200bt" && ["edifierw200bt","漫步者w200bt"].contains(normalized) }
                 guard match.name == "w820nb" else { return false }

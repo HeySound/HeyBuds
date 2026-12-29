@@ -10,6 +10,10 @@ The panel test places a native popover at the desktop origin, both during setup 
 
 Simulated discovery covers sleep and wake, and the case where Core Audio selects a Bluetooth output before IOBluetooth reports the connection. AppKit tests check pop-up placement with an offscreen menu bar item, queued dismissals and interruptions during a fade. Simulated controls cover duplicate clicks, rejected changes, stale battery readings and custom EQ slot identity. Appearance tests cover light and dark controls with opaque and material surfaces. Hardware coverage for individual models is documented below.
 
+For the 2.1 panel, click a switch label, the gap beside it and the switch itself. Each click should toggle once. Drag outside before releasing to cancel. Move between a menu label and its native control to check that the row stays highlighted. Verify the help button and disabled rows separately. Switch devices with a menu open, including two devices with identical choices, and confirm that stale actions cannot write to the new device. Check both languages, light and dark appearance, increased contrast, reduced motion and reduced transparency.
+
+Repeat opening and closing the retained popover with a system audio route. Each opening should create one volume subscription and each close should end it. Verify that a visible connection alert still observes volume independently. Repeated identical device lists should leave the menu bar unchanged. Rename a device, change the route and wake the Mac to check that real changes still refresh it.
+
 Enco Air5 Pro has historical read/write observations. X4 coverage uses public EncoDeck frames and simulated sessions; HeyBuds/macOS hardware acceptance is still pending. Catalog entries do not guarantee hardware compatibility.
 
 Sony WF-1000XM5, WH-1000XM5 and WH-CH720N coverage uses framing/parser fixtures and simulated MDR V2 sessions. Hardware acceptance for each model remains pending.

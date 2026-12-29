@@ -51,6 +51,8 @@ with tempfile.TemporaryDirectory(prefix='HeyBuds-update-check-') as scratch, mou
             '0.6.9': ('0.6.8', '31'),
             'v1.4.2': ('1.4.2', '1402'),
             'v2.0.2': ('2.0.2', '2002'),
+            'v2.0.3': ('2.0.3', '2003'),
+            'v2.1': ('2.1', '2100'),
         }
         if tag in releases:
             assert (version, build) == releases[tag]

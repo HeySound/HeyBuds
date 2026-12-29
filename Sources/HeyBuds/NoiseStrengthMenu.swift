@@ -32,7 +32,7 @@ struct NoiseStrengthMenu:NSViewRepresentable {
     }
     func updateNSView(_ button:NSButton,context:Context) {
         let coordinator=context.coordinator
-        let active=enabled && context.environment.isEnabled
+        let active=enabled && context.environment.isEnabled && !options.isEmpty
         if !active || coordinator.sessionID != sessionID || coordinator.options != options || coordinator.selection != selection {
             coordinator.invalidateMenu()
         }
@@ -40,11 +40,17 @@ struct NoiseStrengthMenu:NSViewRepresentable {
         coordinator.selection=selection
         coordinator.sessionID=sessionID
         coordinator.onSelect=onSelect
-        button.title=noiseLabel(selection ?? .smart)
-        button.isEnabled=active
-        button.toolTip=L("选择降噪强度","Choose ANC strength")
-        button.setAccessibilityLabel(L("降噪强度","ANC strength"))
-        button.setAccessibilityValue(button.title)
+        let title=noiseLabel(selection ?? .smart)
+        if button.title != title {
+            button.title=title
+            button.setAccessibilityValue(title)
+        }
+        if button.isEnabled != active { button.isEnabled=active }
+        let help=L("选择降噪强度","Choose ANC strength")
+        if button.toolTip != help {
+            button.toolTip=help
+            button.setAccessibilityLabel(L("降噪强度","ANC strength"))
+        }
     }
     func sizeThatFits(_ proposal:ProposedViewSize,nsView:NSButton,context:Context) -> CGSize? {
         CGSize(width:proposal.width ?? nsView.intrinsicContentSize.width,height:16)

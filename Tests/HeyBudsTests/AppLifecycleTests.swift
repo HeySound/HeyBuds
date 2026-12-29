@@ -195,6 +195,90 @@ import HeyBudsProtocol
     #expect(f.app.state.noise == .deep && next.noiseWrites == 1 && f.app.error == nil)
 }
 
+@Test @MainActor func deviceErrorsPreserveReadbackMeaningAndDiagnosticCodes() {
+    let issues: [ProtocolError] = [.invalidPayload,.unsupported,.disconnected,.readbackMismatch,.rejected(2),.timeout(0x10C)]
+    for issue in issues {
+        #expect(AppModel.deviceMessage(issue,language:"en") == issue.localizedDescription)
+        #expect(AppModel.deviceMessage(issue,language:"zh") != issue.localizedDescription)
+    }
+    #expect(AppModel.deviceMessage(ProtocolError.readbackMismatch,language:"zh").contains("不一致"))
+    #expect(AppModel.deviceMessage(ProtocolError.rejected(2),language:"zh").contains("0x02"))
+    #expect(AppModel.deviceMessage(ProtocolError.timeout(0x10C),language:"zh").contains("0x010C"))
+}
+
+@Test @MainActor func lateNotificationPermissionCannotUndoDisableOrStop() async throws {
+    let wait = Latch()
+    var requests = 0
+    var allowed = true
+    let f = try AppFixture(configure: { services in
+        services.authorizeNotifications = {
+            requests += 1
+            await wait.wait()
+            return allowed
+        }
+    })
+    defer { wait.release(); f.cleanup() }
+    f.app.setNotifications(true)
+    f.app.setNotifications(true)
+    try await eventually { wait.entered }
+    #expect(requests == 1 && !f.app.notifyLow)
+    f.app.setNotifications(false)
+    wait.release()
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!f.app.notifyLow && f.app.error == nil)
+    allowed = false
+    f.app.setNotifications(true)
+    try await eventually { wait.entered }
+    wait.release()
+    try await eventually { f.app.error != nil }
+    #expect(!f.app.notifyLow)
+    f.app.error = nil
+    allowed = true
+    f.app.setNotifications(true)
+    try await eventually { wait.entered }
+    wait.release()
+    try await eventually { f.app.notifyLow }
+    f.app.setNotifications(false)
+    f.app.setNotifications(true)
+    try await eventually { wait.entered }
+    f.app.stop()
+    wait.release()
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!f.app.notifyLow && !f.defaults.bool(forKey:"notifyLow") && requests == 4)
+}
+
+@Test @MainActor func healthPermissionBelongsToTheCurrentDeviceAndRequestedOption() async throws {
+    let wait = Latch()
+    var requests = 0
+    let f = try AppFixture(configure: { services in
+        services.authorizeNotifications = { requests += 1; await wait.wait(); return true }
+    })
+    defer { wait.release(); f.cleanup() }
+    f.app.enableHealth(true)
+    let health = f.app.health
+    health.setAlert(\.breaks,enabled:true)
+    health.setAlert(\.breaks,enabled:true)
+    try await eventually { wait.entered }
+    #expect(requests == 1)
+    health.setAlert(\.breaks,enabled:false)
+    wait.release()
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!health.options.breaks)
+    health.setAlert(\.highVolume,enabled:true)
+    try await eventually { wait.entered }
+    health.attach(f.devices[1])
+    wait.release()
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!health.options.highVolume && !health.denied)
+    health.setAlert(\.highVolume,enabled:true)
+    try await eventually { wait.entered }
+    wait.release()
+    try await eventually { health.options.highVolume }
+    #expect(requests == 3 && !health.options.breaks)
+    health.attach(f.devices[0])
+    #expect(!health.options.highVolume)
+}
+
 @Test @MainActor func lateReconnectCannotReplaceHealthyNewSession() async throws {
     let f=try AppFixture();defer { f.cleanup() };try await f.open();f.app.autoReconnect=true
     // Let the connection task finish initialization before simulating link loss.
@@ -206,6 +290,24 @@ import HeyBudsProtocol
     f.retry.release()
     for _ in 0..<30 { await Task.yield() }
     #expect(f.app.ready && f.radios.count == count && f.app.sessionID == identity)
+}
+
+@Test @MainActor func disablingReconnectRetiresTheOldAttemptEvenWhenReenabled() async throws {
+    var scans = 0
+    let f = try AppFixture(discover: { _ in scans += 1; return [] })
+    defer { f.cleanup() }
+    try await f.open()
+    f.app.autoReconnect = true
+    f.radios[0].onEvent?(.closed(nil))
+    try await eventually { f.retry.entered }
+    let before = scans
+    f.app.autoReconnect = false
+    f.app.autoReconnect = true
+    f.retry.release()
+    for _ in 0..<30 { await Task.yield() }
+    #expect(scans == before && f.radios.count == 1)
+    try await f.open()
+    #expect(f.app.ready && f.radios.count == 2)
 }
 
 @Test @MainActor func sleepWakePreservesManualDisconnectAndInvalidatesEditor() async throws {
@@ -394,6 +496,52 @@ import HeyBudsProtocol
     #expect(connected == ["My headphones","Evening"] && disconnected.count == 1 && f.radios.isEmpty)
 }
 
+@Test @MainActor func identicalScansSkipStatusWorkButNameRouteAndWakeRefreshIt() async throws {
+    func device(_ name: String, _ object: UInt32) -> DeviceCandidate {
+        DeviceCandidate(id:"test",name:name,audioConnected:true,classicAddress:nil,systemAudioOnly:true,
+                        audioRoute:.init(uid:"route",objectID:object))
+    }
+    var devices = [device("Morning", 11)]
+    let f = try AppFixture(discover: { _ in devices })
+    defer { f.cleanup() }
+    var updates = 0, tips = 0
+    f.app.onStatusChange = { updates += 1 }
+    f.app.onDeviceConnected = { _ in tips += 1 }
+    for _ in 0..<12 { await f.app.rescan() }
+    #expect(updates == 1 && tips == 1)
+    devices = [device("Evening", 11)]
+    await f.app.rescan()
+    devices = [device("Evening", 22)]
+    await f.app.rescan()
+    #expect(updates == 3 && tips == 1 && f.app.title == "Evening")
+    devices = []
+    for _ in 0..<12 { await f.app.rescan() }
+    #expect(updates == 4 && f.app.selectedID == nil)
+    f.app.willSleep()
+    let sleeping = updates
+    f.app.wake()
+    await f.app.rescan()
+    #expect(updates > sleeping && f.app.phase == "idle")
+}
+
+@Test @MainActor func automaticSelectionRetiresMenusEvenForIdenticalOfflineModels() async throws {
+    func device(_ id: String, connected: Bool) -> DeviceCandidate {
+        DeviceCandidate(id:id,name:"OPPO Enco Air5 Pro",audioConnected:connected,classicAddress:nil,family:.oppo)
+    }
+    var devices = [device("a",connected:false),device("b",connected:false)]
+    let f = try AppFixture(discover: { _ in devices })
+    defer { f.cleanup() }
+    await f.app.rescan()
+    let before = f.app.sessionID, choices = f.app.modelChoices
+    #expect(f.app.selectedID == "a" && !choices.isEmpty)
+    await f.app.rescan()
+    #expect(f.app.sessionID == before)
+    devices[1] = device("b",connected:true)
+    await f.app.rescan()
+    #expect(f.app.selectedID == "b" && f.app.modelChoices == choices)
+    #expect(f.app.sessionID != before && f.radios.isEmpty)
+}
+
 @Test @MainActor func discoveryPrefersConnectedControlsAndKeepsAnExplicitAudioSelection() async throws {
     let audio=DeviceCandidate(id:"audio",name:"My speaker",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
     let supported=DeviceCandidate(id:"buds",name:"Galaxy Buds4 Pro",audioConnected:true,classicAddress:nil,family:.samsung)
@@ -452,6 +600,45 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
             try data.write(to:URL(fileURLWithPath:output,isDirectory:true).appendingPathComponent(file))
         }
     }
+}
+
+@Test @MainActor func retainedPanelReleasesAndRestartsVolumeObservationOncePerOpening() async throws {
+    let route = BluetoothAudioRoute(uid:"panel-test", objectID:12)
+    let device = DeviceCandidate(id:"fixture-a",name:"Headphones",audioConnected:true,classicAddress:nil,
+                                 systemAudioOnly:true,audioRoute:route)
+    var subscriptions = [AsyncStream<Void>.Continuation]()
+    var reads = 0, stops = 0
+    let volume = SystemAudio.VolumeService(level: { current in
+        #expect(current == route)
+        reads += 1
+        return .init(value:0.36,writable:true)
+    }, set: { _,_ in Issue.record("Opening the panel changed the volume"); return nil }, changes: { current in
+        #expect(current == route)
+        let pair = AsyncStream<Void>.makeStream(bufferingPolicy:.bufferingNewest(1))
+        pair.continuation.onTermination = { _ in Task { @MainActor in stops += 1 } }
+        subscriptions.append(pair.continuation)
+        pair.continuation.yield(())
+        return pair.stream
+    })
+    let f = try AppFixture(volume:volume)
+    defer { f.cleanup(); subscriptions.forEach { $0.finish() } }
+    f.app.candidates = [device]
+    _ = NSApplication.shared
+    let panel = NSPanel(contentRect:NSRect(x:-10000,y:-10000,width:360,height:400),
+                        styleMask:.borderless,backing:.buffered,defer:false)
+    panel.contentView = NSHostingView(rootView:PanelView(app:f.app))
+    panel.orderBack(nil)
+    defer { panel.orderOut(nil); panel.contentView = nil }
+    for cycle in 1...3 {
+        f.app.interactive = true
+        try await eventually { subscriptions.count == cycle && reads == cycle }
+        f.app.interactive = false
+        try await eventually { stops == cycle }
+        if case .terminated = subscriptions[cycle - 1].yield(()) {} else {
+            Issue.record("A hidden panel still receives volume changes")
+        }
+    }
+    #expect(subscriptions.count == 3 && reads == 3 && stops == 3)
 }
 
 @Test @MainActor func systemAudioPopupsRenderBothStatesAndObserveVolumeOnlyWhileConnected() async throws {
@@ -693,6 +880,15 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(Set(choices.map(\.title)).count == choices.count)
     #expect(choices.first { $0.value == "060414" }?.title == "OnePlus Buds · 060414")
     #expect(choices.first { $0.value == "06C410" }?.title == "OPPO Enco Air5 Pro")
+    for family in EarbudFamily.allCases where family.allowsModelOverride {
+        f.app.candidates = [.init(id:"fixture-a",name:"Test device",audioConnected:true,classicAddress:nil,family:family)]
+        let models = f.app.overrideModels
+        let names = Dictionary(grouping:models,by:\.name)
+        let expected = models.map { model in
+            SettingsChoice(model.id, names[model.name]?.count == 1 ? model.name : "\(model.name) · \(model.id)")
+        }
+        #expect(f.app.modelChoices == expected)
+    }
 }
 
 @Test @MainActor func selectingTheSameModelPreservesTheControlSession() async throws {

@@ -1,6 +1,30 @@
 import Testing
 import HeyBudsProtocol
 
+@Test func profileIndexesPreserveBrandSpecificAliasRules() {
+    for profile in NothingProfile.allCases {
+        for name in profile.aliases {
+            #expect(NothingProfile.named(" \(name.uppercased())\n") == profile)
+            #expect(NothingProfile.named(name + " Pro Max") == nil)
+        }
+    }
+    #expect(NothingProfile.named("Nothing Ear 1") == nil)
+    #expect(NothingProfile.named("Nothing Ear [a]") == nil)
+    for profile in JBLProfile.allCases {
+        #expect(JBLProfile.named(" \(profile.rawValue.lowercased())-le ") == profile)
+        #expect(JBLProfile.named(profile.rawValue + "-LE-LE") == nil)
+    }
+    for profile in SennheiserProfile.allCases {
+        let model = profile == .momentum4 ? "Momentum 4" : "Momentum 5"
+        for name in [model, "Sennheiser " + model, model + " Wireless", "Sennheiser " + model + " Wireless", profile.rawValue] {
+            #expect(SennheiserProfile.named(name.lowercased()) == profile)
+        }
+        #expect(SennheiserProfile.named(model + " Pro") == nil)
+    }
+    #expect(EarbudFamily.normalize("OnePlus Buds +") == "oneplusbudsplus")
+    #expect(EarbudFamily.normalize("耳机 2++") == "耳机2plusplus")
+}
+
 @Test func indexedModelsAndManualChoicesMatchTheCatalog() throws {
     let catalog=try ModelCatalog()
     for model in catalog.models {

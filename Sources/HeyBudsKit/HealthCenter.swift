@@ -72,6 +72,8 @@ package struct HealthOptions: Codable, Equatable {
     @ObservationIgnored private let observe: Observe
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let authorize: () async -> Bool
+    @ObservationIgnored private var alertRequests: [WritableKeyPath<HealthOptions, Bool>: Task<Void, Never>] = [:]
     @ObservationIgnored private var stopObserving: (@MainActor () -> Void)?
     @ObservationIgnored private var reminder: Task<Void, Never>?
     @ObservationIgnored private var token = UUID()
@@ -104,9 +106,11 @@ package struct HealthOptions: Codable, Equatable {
     private static let archive = "health.listening.v1"
 
     init(defaults: UserDefaults, controller: Bool = true, now: @escaping () -> Date = Date.init,
+         authorize: @escaping () async -> Bool = AppServices.requestNotifications,
          observe: @escaping Observe) {
         self.defaults = defaults
         self.now = now
+        self.authorize = authorize
         self.observe = observe
         enabled = controller && defaults.bool(forKey: Self.flag)
     }
@@ -155,13 +159,16 @@ package struct HealthOptions: Codable, Equatable {
     private func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
-    private func prune() {
+    private func prune(savingChanges: Bool = false) {
         let date = now()
+        var dirty = savingChanges
         for key in Array(records.keys) {
+            let count = records[key]?.days.count
             records[key]?.prune(now: date, calendar: .current)
             if records[key]?.days.isEmpty == true { records.removeValue(forKey: key) }
+            if records[key]?.days.count != count { dirty = true }
         }
-        guard !historyUnavailable else { return }
+        guard dirty, !historyUnavailable else { return }
         if records.isEmpty { defaults.removeObject(forKey: Self.archive) }
         else if let encoded = try? JSONEncoder().encode(records) { defaults.set(encoded, forKey: Self.archive) }
         else { historyUnavailable = true }
@@ -181,8 +188,13 @@ package struct HealthOptions: Codable, Equatable {
     package func update(_ change: (inout HealthOptions) -> Void) {
         guard enabled, let current else { return }
         let previous = options
-        change(&options)
-        defaults.set(try? JSONEncoder().encode(options), forKey: "health.options." + current)
+        var next = previous
+        change(&next)
+        guard next != previous else { return }
+        options = next
+        if let encoded = try? JSONEncoder().encode(options) {
+            defaults.set(encoded, forKey: "health.options." + current)
+        }
         if !options.posture { endPosture() }
         if options.listening != previous.listening {
             if options.listening { startListening() } else { stopListening() }
@@ -191,14 +203,22 @@ package struct HealthOptions: Codable, Equatable {
             checkVolume()
         }
     }
-    package func setAlert(_ key: WritableKeyPath<HealthOptions, Bool>, enabled on: Bool) async {
+    package func setAlert(_ key: WritableKeyPath<HealthOptions, Bool>, enabled on: Bool) {
         guard enabled, options.listening, current != nil else { return }
-        if !on { update { $0[keyPath: key] = false }; return }
-        let expected = token
-        let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true
-        guard expected == token, enabled, options.listening else { return }
-        denied = !allowed
-        if allowed { update { $0[keyPath: key] = true } }
+        if !on {
+            alertRequests.removeValue(forKey:key)?.cancel()
+            update { $0[keyPath:key] = false }
+            return
+        }
+        guard alertRequests[key] == nil else { return }
+        alertRequests[key] = Task { [weak self, authorize] in
+            guard !Task.isCancelled else { return }
+            let allowed = await authorize()
+            guard let self, !Task.isCancelled else { return }
+            self.alertRequests[key] = nil
+            self.denied = !allowed
+            if allowed { self.update { $0[keyPath:key] = true } }
+        }
     }
     package func beginPosture(_ device: DeviceSession) async {
         guard enabled, options.posture, current != nil, !Task.isCancelled else { return }
@@ -235,6 +255,8 @@ package struct HealthOptions: Codable, Equatable {
     }
     private func stopListening() {
         token = UUID()
+        alertRequests.values.forEach { $0.cancel() }
+        alertRequests.removeAll()
         stopObserving?()
         stopObserving = nil
         outputActive = false
@@ -249,7 +271,7 @@ package struct HealthOptions: Codable, Equatable {
             // Fold them in memory and commit once when the stream stops.
             if !active {
                 records[current] = history
-                prune()
+                prune(savingChanges: true)
             }
         }
         segment = active ? date : nil

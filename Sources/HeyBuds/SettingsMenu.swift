@@ -8,6 +8,17 @@ struct SettingsChoice<Value:Hashable>:Equatable {
     init(_ value:Value,_ title:String) { self.value=value; self.title=title }
 }
 
+/// The label and the native popup open the very same menu. The reference
+/// belongs to this row and must not retain a removed view or its selection.
+@MainActor final class SettingsMenuTrigger {
+    weak var button: NSPopUpButton?
+
+    func open() {
+        guard let button, button.isEnabled, button.window != nil else { return }
+        button.performClick(nil)
+    }
+}
+
 /// A native popup whose menu contains only choices, without a section title.
 struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
     let title:String
@@ -15,6 +26,7 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
     @Binding var selection:Value
     var enabled=true
     var sessionID:UUID? = nil
+    var trigger:SettingsMenuTrigger? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context:Context) -> NSPopUpButton {
@@ -29,7 +41,8 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
     }
     func updateNSView(_ button:NSPopUpButton,context:Context) {
         let coordinator=context.coordinator
-        let active=enabled && context.environment.isEnabled
+        trigger?.button=button
+        let active=enabled && context.environment.isEnabled && !choices.isEmpty
         if coordinator.choices != choices || coordinator.sessionID != sessionID || coordinator.active != active {
             coordinator.onSelect=nil
             button.menu?.cancelTracking()
@@ -47,26 +60,38 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
             button.menu=menu
         }
         coordinator.onSelect={ selection=$0 }
-        let selected=choices.firstIndex(where:{$0.value == selection})
+        let current=selection
+        let selected=choices.firstIndex(where:{$0.value == current})
         coordinator.confirmedIndex=selected ?? -1
-        button.selectItem(at:coordinator.confirmedIndex)
-        button.isEnabled=active
-        button.appearance=NSAppearance(named:context.environment.colorScheme == .dark ? .darkAqua : .aqua)
-        button.setAccessibilityLabel(title)
-        button.setAccessibilityValue(selected.map { choices[$0].title } ?? "")
-        button.toolTip=selected.map { choices[$0].title }
+        if button.indexOfSelectedItem != coordinator.confirmedIndex { button.selectItem(at:coordinator.confirmedIndex) }
+        if button.isEnabled != active { button.isEnabled=active }
+        let appearance:NSAppearance.Name=context.environment.colorScheme == .dark ? .darkAqua : .aqua
+        if button.appearance?.name != appearance { button.appearance=NSAppearance(named:appearance) }
+        let value=selected.map { choices[$0].title }
+        if coordinator.label != title {
+            coordinator.label=title
+            button.setAccessibilityLabel(title)
+        }
+        if coordinator.value != (value ?? "") {
+            coordinator.value=value ?? ""
+            button.setAccessibilityValue(coordinator.value)
+            button.toolTip=value
+        }
     }
     func sizeThatFits(_ proposal:ProposedViewSize,nsView:NSPopUpButton,context:Context) -> CGSize? {
         CGSize(width:proposal.width ?? 132,height:nsView.intrinsicContentSize.height)
     }
     static func dismantleNSView(_ button:NSPopUpButton,coordinator:Coordinator) {
         coordinator.onSelect=nil
+        button.isEnabled=false
         button.menu?.cancelTracking()
         button.action=nil
         button.target=nil
     }
     @MainActor final class Coordinator:NSObject {
         var sessionID:UUID?
+        var label:String?
+        var value:String?
         var active=false
         var confirmedIndex = -1
         var choices:[SettingsChoice<Value>]=[]
@@ -86,9 +111,11 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
 extension AppModel {
     var modelChoices: [SettingsChoice<String>] {
         let models = overrideModels
-        let byName = Dictionary(grouping:models,by:\.name)
-        return models.map { model in
-            let duplicate = (byName[model.name]?.count ?? 0) > 1
+        // The catalog sorts each family by name once. Equal names are adjacent.
+        return models.indices.map { index in
+            let model = models[index]
+            let duplicate = (index > 0 && models[index-1].name == model.name)
+                || (index+1 < models.count && models[index+1].name == model.name)
             return SettingsChoice(model.id,duplicate ? "\(model.name) · \(model.id)" : model.name)
         }
     }

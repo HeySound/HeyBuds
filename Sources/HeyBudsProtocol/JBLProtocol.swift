@@ -8,10 +8,11 @@ public enum JBLProfile:String,CaseIterable,Sendable {
     public static let write="65786365-6C70-6F69-6E74-2E636F6D0002"
     public var modelID:String { switch self { case .tune230:return "jbl:tune230nc";case .waveBuds2:return "jbl:wave-buds-2";case .tune770:return "jbl:tune770nc" } }
     public var usesBLE:Bool { self != .tune770 }
+    private static let profilesByName = EarbudFamily.nameIndex(allCases) { [$0.rawValue] }
     public static func named(_ name:String) -> Self? {
         var n=name.trimmingCharacters(in:.whitespacesAndNewlines)
         if n.uppercased().hasSuffix("-LE") { n=String(n.dropLast(3)) }
-        return allCases.first { EarbudFamily.normalize($0.rawValue) == EarbudFamily.normalize(n) }
+        return profilesByName[EarbudFamily.normalize(n)]
     }
     public var noiseRead:JBLFrame { usesBLE ? JBLFrame(0x91,[0x11]) : JBLFrame(0x0901,[5,0]) }
     public func noiseWrite(_ mode:NoiseMode) -> JBLFrame? {

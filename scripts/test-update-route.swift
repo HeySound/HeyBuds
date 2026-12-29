@@ -33,6 +33,9 @@ final class UpdateRouteCheck: NSObject, NSApplicationDelegate, SPUUpdaterDelegat
         case "classic-v1.0.1":
             tag = input
             release = "1.0.1-build33"
+        case "v2.1", "2.1":
+            tag = "v2.1"
+            release = "2.1-build2100"
         case "v2.0.3", "2.0.3":
             tag = "v2.0.3"
             release = "2.0.3-build2003"

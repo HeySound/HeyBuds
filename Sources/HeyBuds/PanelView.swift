@@ -47,6 +47,9 @@ struct PanelView: View {
             .padding(16)
             .frame(maxWidth:.infinity,alignment:.leading)
             .fixedSize(horizontal:false,vertical:true)
+            // Some descendants only read localized strings from defaults.
+            // Rebuild their labels and accessibility values on a language switch.
+            .id(app.language)
             .onGeometryChange(for:CGFloat.self) { geometry in geometry.size.height } action: { height in
                 guard height.isFinite, height > 0 else { return }
                 let measured=ceil(height)
@@ -149,11 +152,11 @@ struct PanelView: View {
             systemBattery(device)
             VStack(alignment:.leading,spacing:12) {
                 Text(app.status).font(.system(size:14,weight:.semibold))
-                if device.audioConnected { OutputVolumeView(route:device.audioRoute,service:app.volume) }
+                if device.audioConnected { outputVolume(device) }
             }.card()
         } else if app.ready {
             if let device=app.candidate, device.audioConnected, app.unlisted(device) || app.usesSystemAudioControls(device) {
-                OutputVolumeView(route:device.audioRoute,service:app.volume).card()
+                outputVolume(device).card()
             }
             if app.showsBattery {
                 BatteryRow(display:app.batteryDisplay,threshold:app.lowThreshold).padding(.vertical,6)
@@ -224,6 +227,11 @@ struct PanelView: View {
         if app.health.enabled, !app.pausedForSetup, app.candidate != nil {
             navRow(L("健康","Health"),symbol:"heart",target:.health)
         }
+    }
+    // The popover keeps its hosting controller when closed. End the panel's
+    // audio stream explicitly; a visible connection tip owns its own stream.
+    private func outputVolume(_ device: DeviceCandidate) -> some View {
+        OutputVolumeView(route: device.audioRoute, service: app.volume, observing: app.interactive)
     }
     @ViewBuilder private func systemBattery(_ device: DeviceCandidate) -> some View {
         if app.interactive, device.systemAudioOnly, device.audioConnected, device.visibility != .nonAudio,
@@ -328,28 +336,30 @@ struct PanelView: View {
         }
         return app.notice
     }
-    @ViewBuilder private var eqPicker:some View {
-        if app.model?.presets.isEmpty == false || !app.state.customEQ.isEmpty {
+    private var eqPicker:some View {
+        let presets = app.presets
+        let selection = selectedEQName
+        return Menu {
+            ForEach(presets) { p in eqChoice(p.id,name:app.language == "en" ? p.english : p.chinese) }
+            if !presets.isEmpty, !app.state.customEQ.isEmpty { Divider() }
+            ForEach(app.state.customEQ) { p in eqChoice(p.id,name:EQEditingContext.displayName(p,family:app.model?.family)) }
+        } label: {
             HStack(spacing:9) {
-                Image(systemName:"music.note.list").frame(width:18).foregroundStyle(.secondary)
+                Image(systemName:"music.note.list").frame(width:18).foregroundStyle(.secondary).accessibilityHidden(true)
                 Text(L("均衡器","Equalizer")).fixedSize()
                 Spacer(minLength:12)
-                Menu {
-                    ForEach(app.presets) { p in eqChoice(p.id,name:app.language == "en" ? p.english : p.chinese) }
-                    if !app.presets.isEmpty, !app.state.customEQ.isEmpty { Divider() }
-                    ForEach(app.state.customEQ) { p in eqChoice(p.id,name:EQEditingContext.displayName(p,family:app.model?.family)) }
-                } label: {
-                    HStack(spacing:6) {
-                        Text(selectedEQName).lineLimit(1).truncationMode(.tail)
-                        Image(systemName:"chevron.up.chevron.down").font(.system(size:9,weight:.semibold))
-                    }.foregroundStyle(.secondary)
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-                    .frame(maxWidth:148,alignment:.trailing).fixedSize(horizontal:false,vertical:true)
-                    .accessibilityLabel(L("均衡器","Equalizer"))
-                    .accessibilityValue(selectedEQName)
-                    .disabled(!app.canWrite(Command.setEQ,reading:Command.equalizer))
-            }.padding(.vertical,6).frame(maxWidth:.infinity,alignment:.leading)
-        }
+                HStack(spacing:6) {
+                    Text(selection).lineLimit(1).truncationMode(.tail)
+                    Image(systemName:"chevron.up.chevron.down").font(.system(size:9,weight:.semibold))
+                }.foregroundStyle(.secondary).frame(maxWidth:148,alignment:.trailing)
+                    .accessibilityHidden(true)
+            }.padding(.horizontal,6).frame(minHeight:30).contentShape(Rectangle())
+        }.menuStyle(.button).menuIndicator(.hidden)
+            .buttonStyle(PanelRowStyle(cornerRadius:8))
+            .padding(.horizontal,-6)
+            .accessibilityLabel(L("均衡器","Equalizer"))
+            .accessibilityValue(selection)
+            .disabled(!app.canWrite(Command.setEQ,reading:Command.equalizer))
     }
     private var selectedEQName:String {
         guard let id=app.state.eq else { return L("未知","Unknown") }
@@ -371,10 +381,12 @@ struct PanelView: View {
         ))
     }
     private var spatialControls:some View {
-        VStack(alignment:.leading,spacing:9) {
+        let sessionID = app.sessionID
+        return VStack(alignment:.leading,spacing:9) {
             Text(app.model?.isW830 == true ? L("场景模式","Scene mode") : L("空间音频","Spatial audio")).fontWeight(.semibold)
             ForEach(app.model?.spatialModes ?? [],id:\.self) { mode in
                 Button {
+                    guard app.sessionID == sessionID, app.canWrite(Command.setSpatial,reading:Command.spatial) else { return }
                     guard app.state.spatial != mode || (mode > 0 && app.model?.gameBlocksSpatial == true && (app.state.gameSound ?? 0) > 0) else { return }
                     app.perform { try await $0.setSpatial(mode) }
                 } label: {
@@ -450,16 +462,21 @@ struct PanelView: View {
     private var hasEarbudControls:Bool { availableFeature("wear") != nil || availableFeature("autoAnswer") != nil || !configurableGestures.isEmpty || canFind || canStopFinding }
     private var assistanceFeatures:[FeatureDefinition] { ["hearing","hearingProtection","wind"].compactMap(availableFeature) }
     @ViewBuilder private var soundControls:some View {
-        if let volume = app.state.promptVolume {
+        let prompt = app.state.promptVolume
+        let eq = canAdjustEQ, custom = canCustomizeEQ, bassAvailable = canAdjustBass
+        let spatial = canAdjustSpatial, spatialFeature = availableFeature("spatialSound")
+        if let volume = prompt {
             settingPicker(L("耳机提示音量", "Prompt volume"), isDisabled: app.operationBusy,
                           selection: Binding(get: { volume }, set: { level in
                 app.perform { try await $0.setPromptVolume(level) }
             }), choices: [.init(6, L("低", "Low")), .init(10, L("中", "Medium")), .init(12, L("高", "High"))])
-            if availableFeature("spatialSound") != nil { Divider() }
         }
-        if canAdjustEQ { eqPicker }
-        if canCustomizeEQ {
-            if canAdjustEQ { Divider() }
+        if eq {
+            if prompt != nil { Divider() }
+            eqPicker
+        }
+        if custom {
+            if prompt != nil || eq { Divider() }
             VStack(alignment:.leading,spacing:8) {
                 ForEach(app.state.customEQ) { entry in
                     HStack {
@@ -480,19 +497,19 @@ struct PanelView: View {
                 }
             }.padding(.vertical,8)
         }
-        if canAdjustBass, let bass=app.state.bass {
-            if canAdjustEQ || canCustomizeEQ { Divider() }
+        if bassAvailable, let bass=app.state.bass {
+            if prompt != nil || eq || custom { Divider() }
             BassSlider(app:app,state:bass).padding(.vertical,8)
         }
-        if canAdjustSpatial || availableFeature("spatialSound") != nil {
-            if canAdjustEQ || canCustomizeEQ || canAdjustBass { Divider() }
-            if canAdjustSpatial { spatialControls }
-            else if let feature=availableFeature("spatialSound") {
+        if spatial || spatialFeature != nil {
+            if prompt != nil || eq || custom || bassAvailable { Divider() }
+            if spatial { spatialControls }
+            else if let feature=spatialFeature {
                 featureToggle(feature,title:L("空间音效","Spatial sound"),detail:nil,symbol:"waveform.path")
             }
         }
         if let voice=availableFeature("voice") {
-            if canAdjustEQ || canCustomizeEQ || canAdjustBass || canAdjustSpatial || availableFeature("spatialSound") != nil { Divider() }
+            if prompt != nil || eq || custom || bassAvailable || spatial || spatialFeature != nil { Divider() }
             featureToggle(voice,title:featureLabel(voice.key),detail:nil,symbol:"person.wave.2")
         }
     }
@@ -502,40 +519,36 @@ struct PanelView: View {
         }
         if canAdjustGameSound {
             if gameFeature != nil { Divider() }
-            HStack(spacing:9) {
-                Image(systemName:"waveform").frame(width:18).foregroundStyle(.secondary)
-                Text(L("游戏音效","Game sound"))
-                Spacer(minLength:12)
-                Picker(L("游戏音效","Game sound"),selection:Binding(get:{app.state.gameSound.map(Int.init) ?? -1},set:{ value in
-                    if let mode=UInt8(exactly:value) { app.perform { try await $0.setGameSound(mode) } }
-                })) {
-                    Text(L("关闭","Off")).tag(0)
-                    ForEach(app.model?.gameTypes ?? [],id:\.self) { Text(L("音效 ","Effect ")+String($0)).tag(Int($0)) }
-                }.labelsHidden().fixedSize().disabled(app.operationBusy)
-            }.padding(.vertical,6).frame(maxWidth:.infinity,alignment:.leading)
+            let effects = (app.model?.gameTypes ?? []).map { SettingsChoice(Int($0),L("音效 ","Effect ")+String($0)) }
+            settingPicker(L("游戏音效","Game sound"),symbol:"waveform",width:100,isDisabled:app.operationBusy,
+                          selection:Binding(get:{ app.state.gameSound.map(Int.init) ?? -1 },set:{ value in
+                guard let mode=UInt8(exactly:value), canAdjustGameSound else { return }
+                app.perform { try await $0.setGameSound(mode) }
+            }),choices:[.init(0,L("关闭","Off"))] + effects)
         }
     }
     @ViewBuilder private var earbudControls:some View {
-        if let wear=availableFeature("wear") {
+        let wear = availableFeature("wear"), auto = availableFeature("autoAnswer")
+        let gestures = configurableGestures
+        if let wear {
             featureToggle(wear,title:L("佩戴检测","In-ear detection"),detail:nil,symbol:"ear")
         }
-        if let auto=availableFeature("autoAnswer") {
-            if availableFeature("wear") != nil { Divider() }
+        if let auto {
+            if wear != nil { Divider() }
             featureToggle(auto,title:featureLabel(auto.key),detail:nil,symbol:"phone")
         }
-        ForEach(configurableGestures) { entry in
-            if availableFeature("wear") != nil || availableFeature("autoAnswer") != nil || entry.id != configurableGestures.first?.id { Divider() }
-            HStack(spacing:10) {
-                Text((entry.side == 1 ? L("左耳 · ","Left · ") : L("右耳 · ","Right · "))+gestureLabel(entry.gesture))
-                Spacer(minLength:8)
-                Picker(L("操作","Action"),selection:Binding(get:{entry.action},set:{ value in app.perform { try await $0.setGesture(entry,action:value) } })) {
-                    ForEach(Array(Set((app.session?.gestureActions(entry) ?? [])+[entry.action])).sorted(),id:\.self) { Text(actionLabel($0,family:app.model?.family)).tag($0) }
-                }.labelsHidden().frame(maxWidth:138).disabled(app.operationBusy)
-                    .accessibilityLabel((entry.side == 1 ? L("左耳 · ","Left · ") : L("右耳 · ","Right · "))+gestureLabel(entry.gesture))
-            }.padding(.vertical,6)
+        ForEach(gestures) { entry in
+            if wear != nil || auto != nil || entry.id != gestures.first?.id { Divider() }
+            let title = (entry.side == 1 ? L("左耳 · ","Left · ") : L("右耳 · ","Right · "))+gestureLabel(entry.gesture)
+            let actions = Set((app.session?.gestureActions(entry) ?? [])+[entry.action]).sorted()
+            let family = app.model?.family
+            settingPicker(title,width:138,isDisabled:app.operationBusy,selection:Binding(get:{ entry.action },set:{ value in
+                guard app.state.gestures.contains(entry), app.session?.gestureActions(entry).contains(value) == true else { return }
+                app.perform { try await $0.setGesture(entry,action:value) }
+            }),choices:actions.map { .init($0,actionLabel($0,family:family)) })
         }
         if canFind || canStopFinding {
-            if availableFeature("wear") != nil || availableFeature("autoAnswer") != nil || !configurableGestures.isEmpty { Divider() }
+            if wear != nil || auto != nil || !gestures.isEmpty { Divider() }
             HStack {
                 Button(L("查找耳机","Find earbuds")) { findSession=app.sessionID }.disabled(!canFind)
                 Spacer()
@@ -575,22 +588,7 @@ struct PanelView: View {
             if app.model?.hostOperationAvailable("setPriorityDevice",firmware:app.state.firmwareRevision) == true {
                 settingsGroup(L("连接策略","Connection strategy")) {
                     if app.session?.canQuery(Command.priority) == true || app.state.observedQueries.contains(Command.hosts) && app.model?.family == .huawei {
-                        HStack {
-                            Text(L("优先连接","Preferred host")); Spacer()
-                            Picker(L("优先连接","Preferred host"),selection:Binding(get:{prioritySelection},set:{ selection in
-                                if selection == "auto" { app.perform { try await $0.operateHost(.automatic) } }
-                                else if let host=app.state.hosts.first(where:{$0.id == selection}) {
-                                    app.perform { try await $0.operateHost(.priority,host:host) }
-                                }
-                            })) {
-                                if prioritySelection == "unknown" { Text(L("尚未上报","Not reported")).tag("unknown") }
-                                if app.session?.canOperateHost(.automatic) == true { Text(L("自动选择","Automatic")).tag("auto") }
-                                ForEach(app.state.hosts.filter(\.connected)) { host in
-                                    Text(host.name.isEmpty ? L("未命名设备","Unnamed device") : host.name).tag(host.id)
-                                }
-                            }.labelsHidden().frame(maxWidth:156)
-                                .disabled(app.operationBusy || (app.session?.canOperateHost(.automatic) != true && !app.state.hosts.contains { app.session?.canOperateHost(.priority,host:$0) == true }))
-                        }.padding(.vertical,6)
+                        priorityPicker
                     } else {
                         Text(L("此耳机当前未开放连接优先级设置。","Connection priority is not currently available from these earbuds."))
                             .font(.system(size:11)).foregroundStyle(.secondary).padding(.vertical,6)
@@ -598,6 +596,27 @@ struct PanelView: View {
                 }
             }
         }
+    }
+    private var priorityPicker:some View {
+        let selected = prioritySelection
+        let automatic = app.session?.canOperateHost(.automatic) == true
+        let hosts = app.state.hosts.filter(\.connected)
+        let enabled = automatic || hosts.contains { app.session?.canOperateHost(.priority,host:$0) == true }
+        var choices = [SettingsChoice<String>]()
+        if selected == "unknown" { choices.append(.init("unknown",L("尚未上报","Not reported"))) }
+        if automatic || selected == "auto" { choices.append(.init("auto",L("自动选择","Automatic"))) }
+        for host in hosts {
+            choices.append(.init(host.id,host.name.isEmpty ? L("未命名设备","Unnamed device") : host.name))
+        }
+        return settingPicker(L("优先连接","Preferred host"),width:156,isDisabled:!enabled || app.operationBusy,
+                             selection:Binding(get:{ selected },set:{ value in
+            if value == "auto", app.session?.canOperateHost(.automatic) == true {
+                app.perform { try await $0.operateHost(.automatic) }
+            } else if let host=app.state.hosts.first(where:{$0.id == value}),
+                      app.session?.canOperateHost(.priority,host:host) == true {
+                app.perform { try await $0.operateHost(.priority,host:host) }
+            }
+        }),choices:choices)
     }
     private var prioritySelection:String {
         if app.state.automaticPriority == true { return "auto" }
@@ -618,31 +637,33 @@ struct PanelView: View {
         }
     }
     private var advancedPage:some View {
-        VStack(alignment:.leading,spacing:16) {
+        let sound = hasSoundControls, game = hasGameControls, earbuds = hasEarbudControls
+        let assistance = assistanceFeatures, power = availableFeature("longBattery")
+        return VStack(alignment:.leading,spacing:16) {
             if !app.ready { offlineNote }
-            if hasSoundControls {
+            if sound {
                 settingsGroup(L("声音与音效","Sound & audio")) { soundControls }
             }
-            if hasGameControls {
+            if game {
                 settingsGroup(L("游戏","Gaming")) { gameControls }
             }
-            if hasEarbudControls {
+            if earbuds {
                 settingsGroup(L("佩戴与操作","Wearing & controls")) { earbudControls }
             }
-            if !assistanceFeatures.isEmpty {
+            if !assistance.isEmpty {
                 settingsGroup(L("辅助与健康","Assistance & health")) {
-                    ForEach(assistanceFeatures) { feature in
-                        if feature.id != assistanceFeatures.first?.id { Divider() }
+                    ForEach(assistance) { feature in
+                        if feature.id != assistance.first?.id { Divider() }
                         featureToggle(feature,title:featureLabel(feature.key),detail:nil)
                     }
                 }
             }
-            if let feature=availableFeature("longBattery") {
+            if let feature=power {
                 settingsGroup(L("电源","Power")) {
                     featureToggle(feature,title:featureLabel(feature.key),detail:nil)
                 }
             }
-            if app.ready, !hasSoundControls, !hasGameControls, !hasEarbudControls, assistanceFeatures.isEmpty, availableFeature("longBattery") == nil {
+            if app.ready, !sound, !game, !earbuds, assistance.isEmpty, power == nil {
                 Text(L("耳机尚未报告其他可用功能。","No additional features have been reported by the earbuds."))
                     .foregroundStyle(.secondary)
             }
@@ -704,7 +725,7 @@ struct PanelView: View {
             if let warning=app.overrideWarning {
                 Text(warning).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
             }
-            UpdatesSection(app:app)
+            UpdatesSection()
         }
     }
     private func settingsGroup<Content:View>(_ title:String,@ViewBuilder content:() -> Content) -> some View {
@@ -713,27 +734,18 @@ struct PanelView: View {
             VStack(alignment:.leading,spacing:0,content:content).card(verticalPadding:6)
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
-    private func settingRow<Control:View>(_ title:String,helpText:String? = nil,@ViewBuilder control:() -> Control) -> some View {
-        HStack(spacing:12) {
-            SettingsLabel(title:title,helpText:helpText)
-            Spacer(minLength:0)
-            control()
-        }.frame(maxWidth:.infinity,minHeight:30,alignment:.leading)
-    }
-    private func settingPicker<Value:Hashable>(_ title:String,helpText:String? = nil,isDisabled:Bool = false,selection:Binding<Value>,choices:[SettingsChoice<Value>]) -> some View {
+    private func settingPicker<Value:Hashable>(_ title:String,helpText:String? = nil,symbol:String? = nil,width:CGFloat = 132,
+                                                    isDisabled:Bool = false,selection:Binding<Value>,choices:[SettingsChoice<Value>]) -> some View {
         let sessionID=app.sessionID
         let guarded=Binding<Value>(get:{ selection.wrappedValue },set:{ value in
             guard app.sessionID == sessionID else { return }
             selection.wrappedValue=value
         })
-        return settingRow(title,helpText:helpText) {
-            SettingsMenu(title:title,choices:choices,selection:guarded,enabled:!isDisabled,sessionID:sessionID).frame(width:132)
-        }
+        return SettingsPickerRow(title:title,helpText:helpText,symbol:symbol,enabled:!isDisabled,width:width,
+                                 sessionID:sessionID,selection:guarded,choices:choices)
     }
     private func settingToggle(_ title:String,helpText:String? = nil,isOn:Binding<Bool>) -> some View {
-        settingRow(title,helpText:helpText) {
-            Toggle(title,isOn:isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).fixedSize()
-        }
+        SettingsSwitchRow(title:title,helpText:helpText,isOn:isOn)
     }
     private func settingAction(_ title:String,symbol:String,action:@escaping () -> Void) -> some View {
         SettingsActionRow(title:title,symbol:symbol,action:action)
@@ -803,22 +815,26 @@ struct PanelView: View {
             }.padding(.vertical,4).card().contentShape(RoundedRectangle(cornerRadius:16))
         }.buttonStyle(PanelRowStyle())
     }
-    private func featureToggle(_ feature:FeatureDefinition,title:String,detail:String?,symbol:String? = nil) -> some View {
-        HStack(spacing:9) {
-            if let symbol { Image(systemName:symbol).frame(width:18).foregroundStyle(.secondary) }
-            SettingsLabel(title:title,helpText:detail)
-            Spacer(minLength:12)
-            if app.state.switches[feature.switchID] != nil {
-                Toggle(title,isOn:Binding(get:{app.state.switches[feature.switchID] ?? false},set:{ enabled in app.perform { try await $0.setFeature(feature,enabled:enabled) } }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small).fixedSize()
-                    .disabled(app.operationBusy || app.session?.canSetFeature(feature) != true)
-                    .help(app.session?.canSetFeature(feature) == true ? title : L("耳机尚未开放此设置。","This setting is not currently available from the earbuds."))
-                    .accessibilityValue(app.state.switches[feature.switchID] == true ? L("开启","On") : L("关闭","Off"))
-            } else {
+    @ViewBuilder private func featureToggle(_ feature:FeatureDefinition,title:String,detail:String?,symbol:String? = nil) -> some View {
+        if let current=app.state.switches[feature.switchID] {
+            let sessionID=app.sessionID
+            let writable=app.session?.canSetFeature(feature) == true
+            SettingsSwitchRow(title:title,helpText:detail,symbol:symbol,enabled:writable && !app.operationBusy,
+                              height:detail == nil ? 30 : 34,isOn:Binding(get:{ current },set:{ enabled in
+                guard app.sessionID == sessionID, app.state.switches[feature.switchID] == current,
+                      current != enabled, app.session?.canSetFeature(feature) == true else { return }
+                app.perform { try await $0.setFeature(feature,enabled:enabled) }
+            }))
+            .help(writable ? title : L("耳机尚未开放此设置。","This setting is not currently available from the earbuds."))
+        } else {
+            HStack(spacing:9) {
+                if let symbol { Image(systemName:symbol).frame(width:18).foregroundStyle(.secondary) }
+                SettingsLabel(title:title,helpText:detail)
+                Spacer(minLength:12)
                 Text(L("未上报","Not reported")).font(.system(size:10)).foregroundStyle(.secondary)
                     .frame(width:44,height:20)
-            }
-        }.padding(.vertical,5).frame(maxWidth:.infinity,alignment:.leading)
+            }.padding(.vertical,5).frame(maxWidth:.infinity,alignment:.leading)
+        }
     }
     private func infoRow(_ name:String,_ value:String) -> some View {
         HStack(alignment:.top) { Text(name).foregroundStyle(.secondary); Spacer(minLength:10); Text(value).multilineTextAlignment(.trailing).textSelection(.enabled) }
@@ -859,10 +875,12 @@ struct SettingsHelpText:View {
 struct SettingsLabel:View {
     let title:String
     var helpText:String? = nil
+    var controlHasLabel = false
     @ViewState<Bool> private var showingHelp=false
     var body:some View {
         HStack(spacing:4) {
             Text(title).font(.system(size:13,weight:.regular)).fixedSize(horizontal:false,vertical:true)
+                .allowsHitTesting(false).accessibilityHidden(controlHasLabel)
             if let helpText {
                 Button { showingHelp.toggle() } label: {
                     Image(systemName:"info.circle").font(.system(size:11)).foregroundStyle(.secondary).frame(width:22,height:24)
@@ -885,9 +903,10 @@ struct SettingsActionRow:View {
             if standalone {
                 row.card(verticalPadding:6).contentShape(Rectangle())
             } else {
-                row.contentShape(Rectangle())
+                row.padding(.horizontal,6).contentShape(Rectangle())
             }
         }.buttonStyle(PanelRowStyle(cornerRadius:standalone ? 16 : 8))
+            .padding(.horizontal,standalone ? 0 : -6)
     }
     private var row:some View {
         HStack(spacing:12) {
@@ -900,7 +919,6 @@ struct SettingsActionRow:View {
 }
 
 struct UpdatesSection:View {
-    @Bindable var app:AppModel
     @ViewState private var showingDonation=false
     var body:some View {
         VStack(alignment:.leading,spacing:6) {

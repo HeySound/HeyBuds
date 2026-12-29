@@ -51,8 +51,7 @@ struct NoiseControls: View {
                 Image(systemName:noiseSymbol(group)).font(.system(size:22))
                     .symbolEffect(.pulse,isActive:waiting && !reduceMotion)
                     .foregroundStyle(selected ? Color.white : Color.primary)
-                    .frame(width:PanelRowStyle.listeningDiameter,height:PanelRowStyle.listeningDiameter)
-                    .modifier(ListeningSurface(selected:selected,shape:Circle()))
+                    .frame(width:54,height:54)
                     .overlay {
                         if selected && withoutColor {
                             Image(systemName: "checkmark.circle.fill")
@@ -62,6 +61,9 @@ struct NoiseControls: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                                 .accessibilityHidden(true).allowsHitTesting(false)
                         }
+                    }
+                    .modifier(ListeningSurface(selected:selected,shape:Circle()))
+                    .overlay {
                         if waiting {
                             Circle().strokeBorder(Color.accentColor,lineWidth:1.5).padding(-3)
                         }

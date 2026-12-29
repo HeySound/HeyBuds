@@ -1,9 +1,21 @@
 import SwiftUI
 import AppKit
 
+private enum ListeningFeedback: EnvironmentKey {
+    static let defaultValue = 0.0
+}
+
+private extension EnvironmentValues {
+    var listeningFeedback: Double {
+        get { self[ListeningFeedback.self] }
+        set { self[ListeningFeedback.self] = newValue }
+    }
+}
+
 package struct ListeningSurface<S:Shape>:ViewModifier {
     package let selected:Bool
     package let shape:S
+    @Environment(\.listeningFeedback) private var feedback
     private let transparencyOverride:Bool?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -12,10 +24,15 @@ package struct ListeningSurface<S:Shape>:ViewModifier {
     }
 
     @ViewBuilder package func body(content:Content) -> some View {
+        // Glass composites over sibling overlays. Keep the feedback on
+        // the symbol itself so it stays visible at increased contrast.
+        let face = content.overlay {
+            shape.fill(Color.primary.opacity(feedback)).allowsHitTesting(false)
+        }
         if transparencyOverride ?? reduceTransparency {
-            content.background(selected ? Color.accentColor : Color(nsColor:.controlBackgroundColor),in:shape)
+            face.background(selected ? Color.accentColor : Color(nsColor:.controlBackgroundColor),in:shape)
         } else {
-            content.glassEffect(selected ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: shape)
+            face.glassEffect(selected ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: shape)
         }
     }
 }
@@ -43,7 +60,6 @@ package struct BluetoothStatusButton: View {
 /// by the model may draw a persistent selection.
 package struct PanelRowStyle: ButtonStyle {
     package enum Kind: Equatable { case row, compact, listening, control(hovered: Bool) }
-    package static let listeningDiameter: CGFloat = 54
     private let radius: CGFloat
     private let selected: Bool
     private let kind: Kind
@@ -80,28 +96,26 @@ package struct PanelRowStyle: ButtonStyle {
             let over = enabled && (hovering || kind == .control(hovered: true))
             let feedback = down ? (increasedContrast ? 0.20 : 0.13) : over ? (increasedContrast ? 0.10 : 0.06) : 0
             let scale: CGFloat = isControl ? 1 : kind == .row ? 0.99 : 0.96
-            label
-                .background(Color.accentColor.opacity(selected ? (increasedContrast ? 0.19 : 0.105) : 0), in: shape)
-                .overlay(alignment: .top) {
-                    if kind == .listening {
-                        // Keep the hit area as wide as the caption, but follow the
-                        // round key in both glass and opaque appearances.
-                        Circle().fill(Color.primary.opacity(feedback))
-                            .frame(width: PanelRowStyle.listeningDiameter, height: PanelRowStyle.listeningDiameter)
-                            .allowsHitTesting(false)
-                    } else {
-                        shape.fill(Color.primary.opacity(feedback)).allowsHitTesting(false)
-                    }
-                    if selected && increasedContrast {
-                        shape.strokeBorder(Color.accentColor, lineWidth: 1).allowsHitTesting(false)
-                    }
+            Group {
+                if kind == .listening {
+                    label.environment(\.listeningFeedback, feedback)
+                } else {
+                    label
+                        .background(Color.accentColor.opacity(selected ? (increasedContrast ? 0.19 : 0.105) : 0), in: shape)
+                        .overlay {
+                            shape.fill(Color.primary.opacity(feedback)).allowsHitTesting(false)
+                            if selected && increasedContrast {
+                                shape.strokeBorder(Color.accentColor, lineWidth: 1).allowsHitTesting(false)
+                            }
+                        }
                 }
-                .opacity(enabled ? (down && !isControl ? 0.84 : 1) : selected ? 0.92 : 0.58)
-                .scaleEffect(down && !reduceMotion ? scale : 1)
-                .contentShape(Rectangle())
-                .onHover { hovering = $0 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: over)
-                .animation(reduceMotion || down ? nil : .easeOut(duration: 0.12), value: down)
+            }
+            .opacity(enabled ? (down && !isControl ? 0.84 : 1) : selected ? 0.92 : 0.58)
+            .scaleEffect(down && !reduceMotion ? scale : 1)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: over)
+            .animation(reduceMotion || down ? nil : .easeOut(duration: 0.12), value: down)
         }
     }
 }

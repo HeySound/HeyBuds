@@ -4,15 +4,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 2.0.3</title>
-      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.0.3</link>
-      <sparkle:version>2003</sparkle:version>
-      <sparkle:shortVersionString>2.0.3</sparkle:shortVersionString>
+      <title>HeyBuds 2.1</title>
+      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.1</link>
+      <sparkle:version>2100</sparkle:version>
+      <sparkle:shortVersionString>2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <description sparkle:format="plain-text">菜单栏的耳机图标稍大了一些，现在上下居中。无论是否显示电量，图标都会随系统切换深浅色。
-The earbud icon is slightly larger and vertically centered in the menu bar. It adapts to light and dark appearances with or without the battery percentage.</description>
-      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0.3/HeyBuds-arm64.dmg" length="5159788" type="application/octet-stream" sparkle:edSignature="OEBOeiamzcnGiUDUpu31EBPZ3RPc9SDXDZrkD8MGUdvoGUHOqbEz1FSx3krQQRiA3bfnAUg0TMofF7MxseMHBw=="></enclosure>
+      <description sparkle:format="plain-text">设置、健康和高级功能中的开关与菜单支持整行点按，悬停和按压反馈更一致。切换语言后，整个设置页会同步更新。关闭面板会释放音量监听，关闭自动重连会取消等待中的重试。
+Click the full row to toggle switches or open menus in Settings, Health and Advanced Features. Hover and press feedback is more consistent. The entire Settings page updates when you change languages. Closing the panel releases its volume listener. Turning off automatic reconnection cancels pending retries.</description>
+      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.1/HeyBuds-arm64.dmg" length="5163284" type="application/octet-stream" sparkle:edSignature="a1Wi0vzhYm9+YXz6nakD4190G1+cEUv2UU/pUDwrluFzW842Z2MztAARgzYsfF8VBJF18zzR+HWt2Dww3Pv8Dg=="></enclosure>
     </item>
     <item>
       <title>HeyBuds Classic 1.0.1</title>
@@ -27,6 +27,6 @@ The earbud icon is slightly larger and vertically centered in the menu bar. It a
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: zZfKbjobnFzHcTUldeSAmWhqCTkqz875MSnCp3+Lw1bXwcHy3ztYHF2f7VvCWKpECeiQUa49c0GyaWU6hBgICQ==
-length: 2503
+edSignature: XFH2Fh2NUzLOfd4FXg1nEZtulgiJSexMRG0FfvVZP2EZSGJnW9xlco14ZmLR7hGspJYJjoL/J88SFFgw+KZfBA==
+length: 2758
 -->
